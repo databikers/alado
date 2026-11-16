@@ -21,6 +21,7 @@ before(async () => {
     headers: json,
     body: { body: req.body, ownProto: Object.prototype.hasOwnProperty.call(req.body, '__proto__') },
   }));
+  app.get('/q', open, async (req: any) => ({ statusCode: 200, headers: json, body: { query: req.query } }));
   port = await listen(app);
 });
 
@@ -67,5 +68,41 @@ describe('forbidden body keys', () => {
       body: 'prototypeUrl=x&constructorId=1&constructor=2&__proto__=3&keep=4',
     });
     assert.deepEqual(res.json().body, { prototypeUrl: 'x', constructorId: '1', keep: '4' });
+  });
+
+  it('drops every forbidden key from query strings, also with a [] suffix', async () => {
+    const res = await send(port, {
+      path: '/q?__defineGetter__=1&__defineSetter__[]=2&constructor[]=3&prototype=4&__proto__[]=5&keep=6',
+    });
+    assert.deepEqual(res.json().query, { keep: '6' });
+  });
+
+  it('drops every forbidden key from urlencoded and multipart forms, also with a [] suffix', async () => {
+    const form = await send(port, {
+      method: 'POST',
+      path: '/b',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: '__defineGetter__[]=1&__defineSetter__=2&prototype[]=3&keep=4',
+    });
+    assert.deepEqual(form.json().body, { keep: '4' });
+    const part = (name: string, value: string) =>
+      `--b\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+    const multipart = await send(port, {
+      method: 'POST',
+      path: '/b',
+      headers: { 'Content-Type': 'multipart/form-data; boundary=b' },
+      body: `${part('__defineGetter__[]', '1')}${part('constructor[]', '2')}${part('keep', '3')}--b--\r\n`,
+    });
+    assert.deepEqual(multipart.json().body, { keep: '3' });
+  });
+
+  it('drops every forbidden key from XML elements and attributes', async () => {
+    const res = await send(port, {
+      method: 'POST',
+      path: '/b',
+      headers: { 'Content-Type': 'application/xml' },
+      body: '<r><a __defineGetter__="1" id="2"/><__defineSetter__>3</__defineSetter__><keep>4</keep></r>',
+    });
+    assert.deepEqual(res.json().body, { r: { a: { '@ns': null, '@attrs': { id: '2' } }, keep: '4', '@ns': null } });
   });
 });
