@@ -2,11 +2,22 @@ import { AccessControlConfig, AladoConfigurationError, Context } from '@dto';
 import { mapAuth } from './auth-alternatives';
 
 const HEADERS_PREFIX: string = 'headers.';
+const HEADERS_BRACKET_PREFIX: string = 'headers[';
 
+// `headers.X-Api-Key` and `headers[X-Api-Key]` alike
 function lowerHeaderPath<T>(path: T): T {
-  return typeof path === 'string' && path.startsWith(HEADERS_PREFIX)
-    ? (`${HEADERS_PREFIX}${path.slice(HEADERS_PREFIX.length).toLowerCase()}` as T)
-    : path;
+  if (typeof path !== 'string') {
+    return path;
+  }
+  for (const prefix of [
+    HEADERS_PREFIX,
+    HEADERS_BRACKET_PREFIX,
+  ]) {
+    if (path.startsWith(prefix)) {
+      return `${prefix}${path.slice(prefix.length).toLowerCase()}` as T;
+    }
+  }
+  return path;
 }
 
 /**

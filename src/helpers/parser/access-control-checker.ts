@@ -45,7 +45,9 @@ function isValidRuleInput(
   path: string,
   value: unknown,
 ): boolean | Promise<boolean> {
-  const segments: string[] = path.split('.');
+  // `body[ownerId]` reads the same value as `body.ownerId` (getProperty takes both): split on both, or a
+  // bracketed path would skip the check and hand {"$ne": null} to the rule
+  const segments: string[] = path.replace(/\]/g, '').split(/[.[]/);
   if (!clientParts.has(segments[0]) || isMissing(value)) {
     return true;
   }
