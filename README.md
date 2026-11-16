@@ -234,6 +234,8 @@ A path parameter (`:id`) runs to the end of its path segment and its name is mad
 
 Every declared request field needs a validator: a DTO property with `@documentProperty` or `@transformProperty` but no `@validateProperty` (or a `PropertyDefinition` without `validation`) stops the application at startup with an error naming the field, such as `Request field body.reason has no validator`.
 
+Each of `@validateProperty`, `@transformProperty` and `@documentProperty` is applied at most once per DTO property, and `@fileUploadProperty` is not combined with them (it defines a file, they define a field): a second one would replace the first one's setting, so two `@validateProperty` on one property would silently keep only one of the checks. Either case throws an `AladoConfigurationError` with `code: 'DECORATOR_REPEATED'` at startup; combine the checks in one validator, for example `validate.string().email().required().build()`. A subclass may decorate an inherited property again: its definition replaces the parent's.
+
 Header names are case-insensitive: a request header declared as `X-Api-Key` (in a request DTO, or as `headers.X-Api-Key` in `RequestAuthentication.inputProperty` or an access-control rule) matches the header whatever case the client sends, and the OpenAPI document keeps the declared spelling. Declaring the same header twice in different cases throws an `AladoConfigurationError` with `code: 'HEADER_DECLARED_TWICE'`.
 
 A `HEAD` request to a path that has a `GET` route but no `HEAD` route runs the `GET` handler and sends its status and headers (including `Content-Length`) without the body; a stream body is closed without being read. `HEAD` is listed in `Allow` wherever `GET` is. Declare a `HEAD` route to answer it differently.
