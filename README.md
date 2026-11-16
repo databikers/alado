@@ -222,7 +222,7 @@ import { get, query, post, put, patch, del, head } from 'alado';
 
 Routes are registered in declaration order. Registering a second route with the same method and path (also when only the parameter names differ, e.g. `/users/:id` and `/users/:userId`) throws an `AladoConfigurationError` with `code: 'ROUTE_ALREADY_REGISTERED'` at startup, since the second one could never be reached.
 
-One handler can serve several routes: `@post('/a')` and `@post('/b/c')` on the same method register two routes, each with the method's `@withAuth`, `@accessControl`, `@defineRequest` and `@defineResponse`. Each of those four is applied once per method: a second `@withAuth` or `@accessControl` on the same method would replace the first one's checks, so it throws an `AladoConfigurationError` with `code: 'DECORATOR_REPEATED'` at startup. Pass every strategy to one `@withAuth` and list every rule in one `@accessControl([...])`. A subclass that overrides a method can decorate it again.
+One handler can serve several routes: `@post('/a')` and `@post('/b/c')` on the same method register two routes, each with the method's `@withAuth`, `@accessControl`, `@defineRequest` and `@defineResponse`. Each of those four is applied once per method: a second `@withAuth` or `@accessControl` on the same method would replace the first one's checks, so it throws an `AladoConfigurationError` with `code: 'DECORATOR_REPEATED'` at startup. Pass every strategy to one `@withAuth` and every rule to one `@accessControl`. A subclass that overrides a method can decorate it again.
 
 > **Path parameters need a path DTO.** `req.path` holds only the parameters declared with `@defineRequest({ path: ... })`: on a route such as `/orders/:id` without one, `req.path` is `{}` and `req.path.id` is `undefined`, like any other undeclared request field. Declare each parameter the handler reads, with its validator.
 
@@ -364,7 +364,7 @@ async update(req: Request) {
 }
 ```
 
-See [Access Control](#accesscontrol) for full config details.
+Several rules can be given the same way as auth strategies: `@accessControl([isMember, isOwner])` needs both, `@accessControl(isAdmin, isEditor)` either. See [Access Control](#accesscontrol) for full config details and [Multiple Rules](#multiple-rules).
 
 ---
 
@@ -1135,7 +1135,7 @@ String values are compared in constant time, so a rule that checks a secret (`he
 
 Either provide `compareWithProperty` to compare two request values, or `expectedValue` to check against a fixed value or `accessControlHandler` to implement complex logic.
 
-Rules are checked when the route is registered, because a broken rule would otherwise let every request through. Startup fails with an error naming the rule (`Context.accessControl[0]...`) when `accessControl` is not an array, a rule has an unknown property (a typo such as `expectedValu`), `inputProperty` or `compareWithProperty` does not start with a request property (`headers`, `query`, `path`, `body`, `rawBody`, `files`, `auth`, `ip`, `origin`, `method`, `url`), `statusCode` or `message` is missing, or the rule has none of `expectedValue`, `compareWithProperty` and `accessControlHandler`.
+Rules are checked when the route is registered, because a broken rule would otherwise let every request through. Startup fails with an error naming the rule (`Context.accessControl[0]...`) when `accessControl` is neither an array nor `{ anyOf: [...] }`, a rule has an unknown property (a typo such as `expectedValu`), `inputProperty` or `compareWithProperty` does not start with a request property (`headers`, `query`, `path`, `body`, `rawBody`, `files`, `auth`, `ip`, `origin`, `method`, `url`), `statusCode` or `message` is missing, or the rule has none of `expectedValue`, `compareWithProperty` and `accessControlHandler`.
 
 With `compareWithProperty`, access is denied when either value is missing (`undefined` or `null`), before or after `transformInputProperty`: two missing values never count as a match.
 
@@ -1168,7 +1168,26 @@ In this example, the decorator ensures `auth.user.id` matches `path.id` before t
 
 ### Multiple Rules
 
-Pass multiple configs to `@accessControl([...])` to enforce multiple access rules - all must pass for the request to proceed.
+`@accessControl` combines rules the same way `@withAuth` combines strategies:
+
+- an array is a group whose rules must all pass: `@accessControl([isMember, isOwner])` (as before; `allOf(isMember, isOwner)` is the same);
+- separate arguments are alternatives, any one of which is enough: `@accessControl(isAdmin, isEditor)`;
+- both together: `@accessControl([isMember, isOwner], isAdmin)` lets in a member who owns the resource, or an admin.
+
+```ts
+import { accessControl, allOf } from 'alado';
+
+@patch('/posts/:id')
+@accessControl(allOf(isMember, isPostOwner), isAdmin)
+@withAuth(bearerAuth)
+async update(req: Request) {}
+```
+
+> **Arrays and spreading.** As with `@withAuth`, `@accessControl(...rules)` passes the rules as alternatives and allows a request any one of them accepts. Pass the list itself (`@accessControl(rules)`) or `allOf(...rules)` when all must pass.
+
+Alternatives are tried in order and the first whose rules all pass allows the request; the rules of later alternatives are not run. When none passes, the response is the error of the first alternative (its first refusing rule): put the alternative most clients are expected to meet first. `@accessControl()` without a rule throws.
+
+Without decorators, `Context.accessControl` takes a list of rules that must all pass (`[isMember, isOwner]`), or `{ anyOf: [...] }` for alternatives, each a rule or an array of rules: `{ anyOf: [[isMember, isPostOwner], isAdmin] }`. A list is AND here (unlike `Context.auth`, where a list is OR) because that is what it always meant. An empty `anyOf`, an empty group (it would allow every request) or a group inside a group throws when the route is registered, with the position of the rule in the message (`Context.accessControl.anyOf[0][1]...`).
 
 ---
 
