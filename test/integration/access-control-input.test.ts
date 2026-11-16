@@ -1,7 +1,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { AladoServer, RequestAuthentication } from '../../src';
-import { baseOptions, close, listen, sendJson } from '../helpers/http';
+import { baseOptions, close, listen, send, sendJson } from '../helpers/http';
 
 const forbidden = { statusCode: 403, message: 'Forbidden' };
 const auth: RequestAuthentication = {
@@ -66,6 +66,37 @@ describe('access-control rules reading request input', () => {
       route([{ inputProperty: 'auth.user', accessControlHandler: recordingHandler, ...forbidden }]),
       ok,
     );
+    app.post(
+      '/bracket',
+      route([{ inputProperty: 'body[ownerId]', accessControlHandler: recordingHandler, ...forbidden }]),
+      ok,
+    );
+    app.post(
+      '/bracket-nested',
+      route([{ inputProperty: 'body.owner[id]', accessControlHandler: recordingHandler, ...forbidden }]),
+      ok,
+    );
+    app.get(
+      '/bracket-query',
+      route([{ inputProperty: 'query[role]', accessControlHandler: recordingHandler, ...forbidden }]),
+      ok,
+    );
+    app.get('/bracket-header', route([{ inputProperty: 'headers[X-Api-Key]', expectedValue: 'k1', ...forbidden }]), ok);
+    app.post(
+      '/bracket-declared',
+      route([{ inputProperty: 'body[ownerId]', accessControlHandler: recordingHandler, ...forbidden }], {
+        body: {
+          ownerId: {
+            validation: {
+              required: true,
+              handler: (v: unknown) => typeof v === 'string' && v.length === 3,
+              error: { statusCode: 400, message: 'ownerId' },
+            },
+          },
+        },
+      }),
+      ok,
+    );
     port = await listen(app);
   });
 
@@ -101,6 +132,53 @@ describe('access-control rules reading request input', () => {
     );
     assert.equal((await post('/nested', { owner: { id: { $gt: '' } } })).status, 403);
     assert.deepEqual(seen, []);
+  });
+
+  it('checks a rule written with brackets like the same rule written with dots', async () => {
+    seen.length = 0;
+    assert.equal((await post('/bracket', { ownerId: { $ne: null } })).status, 403);
+    assert.equal(
+      (
+        await post('/bracket', {
+          ownerId: [
+            1,
+            2,
+          ],
+        })
+      ).status,
+      403,
+    );
+    assert.equal((await post('/bracket-nested', { owner: { id: { $gt: '' } } })).status, 403);
+    assert.equal(
+      (await send(port, { path: '/bracket-query?role=a&role=b', headers: { Authorization: 'secret' } })).status,
+      403,
+    );
+    assert.deepEqual(seen, []);
+    assert.equal((await post('/bracket', { ownerId: 'u-5' })).status, 200);
+    assert.equal((await post('/bracket-nested', { owner: { id: 'u-5' } })).status, 200);
+    assert.equal(
+      (await send(port, { path: '/bracket-query?role=a', headers: { Authorization: 'secret' } })).status,
+      200,
+    );
+    assert.deepEqual(seen, [
+      'u-5',
+      'u-5',
+      'a',
+    ]);
+  });
+
+  it('lets a declared validator decide for a bracketed rule too', async () => {
+    seen.length = 0;
+    assert.equal((await post('/bracket-declared', { ownerId: 'abc' })).status, 200);
+    assert.equal((await post('/bracket-declared', { ownerId: { $ne: null } })).status, 403);
+    assert.deepEqual(seen, ['abc']);
+  });
+
+  it('matches a bracketed header name whatever its case', async () => {
+    const get = (key: string) =>
+      send(port, { path: '/bracket-header', headers: { Authorization: 'secret', 'x-api-key': key } });
+    assert.equal((await get('k1')).status, 200);
+    assert.equal((await get('k2')).status, 403);
   });
 
   it('lets a declared validator decide, once per request', async () => {
