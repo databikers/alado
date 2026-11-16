@@ -346,3 +346,155 @@ describe('decorator registration order and conflicts', () => {
     );
   });
 });
+
+describe('method decorators applied twice on one method', () => {
+  const ok = { statusCode: 200, headers: json, body: { ok: true } };
+  const bearer: RequestAuthentication = {
+    inputProperty: 'headers.authorization',
+    outputProperty: 'auth.user',
+    handler: async (token: string) => (token === 'secret' ? { id: 1 } : null),
+    error: { statusCode: 401, message: 'Unauthorized' },
+  };
+  const rule = (role: string) => ({
+    inputProperty: 'headers.x-role',
+    expectedValue: role,
+    statusCode: 403,
+    message: `Needs ${role}`,
+  });
+  class Dto {
+    @validateProperty({
+      required: true,
+      handler: (v: unknown) => typeof v === 'string',
+      error: { statusCode: 400, message: 'name' },
+    })
+    name: string = '';
+  }
+
+  const repeated = (decorator: string, define: () => unknown) => {
+    assert.throws(define, (e: any) => {
+      assert.ok(e instanceof AladoConfigurationError);
+      assert.equal(e.code, 'DECORATOR_REPEATED');
+      assert.match(e.message, new RegExp(`@${decorator} is applied more than once on .*\\.handle`));
+      return true;
+    });
+  };
+
+  it('refuses two @withAuth instead of keeping one of them', () => {
+    repeated('withAuth', () => {
+      class C {
+        @get('/auth-twice', { appId: 'deco-twice-auth' })
+        @defineResponse(ok)
+        @withAuth(bearer)
+        @withAuth({ ...bearer, inputProperty: 'headers.x-api-key' })
+        async handle() {
+          return ok;
+        }
+      }
+      return C;
+    });
+  });
+
+  it('refuses two @accessControl instead of dropping the rules of one', () => {
+    repeated('accessControl', () => {
+      class C {
+        @get('/access-twice', { appId: 'deco-twice-access' })
+        @defineResponse(ok)
+        @accessControl([rule('admin')])
+        @accessControl([rule('owner')])
+        async handle() {
+          return ok;
+        }
+      }
+      return C;
+    });
+  });
+
+  it('refuses two @defineRequest and two @defineResponse', () => {
+    repeated('defineRequest', () => {
+      class C {
+        @post('/request-twice', { appId: 'deco-twice-request' })
+        @defineResponse(ok)
+        @defineRequest({ body: Dto })
+        @defineRequest({ query: Dto })
+        async handle() {
+          return ok;
+        }
+      }
+      return C;
+    });
+    repeated('defineResponse', () => {
+      class C {
+        @get('/response-twice', { appId: 'deco-twice-response' })
+        @defineResponse(ok)
+        @defineResponse({ ...ok, statusCode: 201 })
+        async handle() {
+          return ok;
+        }
+      }
+      return C;
+    });
+  });
+
+  it('still allows the same decorator on different methods and an override in a subclass', async () => {
+    const appId = 'deco-twice-allowed';
+    class Base {
+      @get('/base', { appId })
+      @defineResponse(ok)
+      @accessControl([rule('admin')])
+      async handle() {
+        return ok;
+      }
+    }
+    class Child extends Base {
+      @get('/child', { appId })
+      @defineResponse(ok)
+      @accessControl([rule('owner')])
+      async handle() {
+        return ok;
+      }
+    }
+    const app = initializeApplication({
+      serverOptions: baseOptions(appId),
+      controllers: [
+        Base,
+        Child,
+      ],
+    });
+    const port = await listen(app);
+    try {
+      assert.equal((await send(port, { path: '/base', headers: { 'x-role': 'admin' } })).status, 200);
+      assert.equal((await send(port, { path: '/child', headers: { 'x-role': 'admin' } })).status, 403);
+      assert.equal((await send(port, { path: '/child', headers: { 'x-role': 'owner' } })).status, 200);
+    } finally {
+      await close(app);
+    }
+  });
+
+  it('keeps two HTTP decorators on one handler: both routes get the full configuration', async () => {
+    const appId = 'deco-twice-http';
+    class C {
+      @post('/a', { appId })
+      @post('/b/c', { appId })
+      @withAuth(bearer)
+      @defineRequest({ body: Dto })
+      @defineResponse(ok)
+      async handle() {
+        return ok;
+      }
+    }
+    const app = initializeApplication({ serverOptions: baseOptions(appId), controllers: [C] });
+    const port = await listen(app);
+    try {
+      for (const path of [
+        '/a',
+        '/b/c',
+      ]) {
+        assert.equal((await sendJson(port, 'POST', path, { name: 'x' })).status, 401);
+        assert.equal((await sendJson(port, 'POST', path, { name: 1 }, { Authorization: 'secret' })).status, 400);
+        assert.equal((await sendJson(port, 'POST', path, { name: 'x' }, { Authorization: 'secret' })).status, 200);
+      }
+    } finally {
+      await close(app);
+    }
+  });
+});
