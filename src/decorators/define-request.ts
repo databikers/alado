@@ -3,7 +3,7 @@ import { injector } from '@injector';
 import { AnyClass } from '@options';
 import { initializeInjector } from './initialize-injector';
 import { classKey, memberKey } from './class-key';
-import { assertNotRegistered } from './registered-members';
+import { assertDeclaredOnce, assertNotRegistered } from './registered-members';
 
 /**
  * The decorated properties of a DTO class and of the classes it extends. Each class keeps its own
@@ -38,6 +38,7 @@ export function defineRequest(request: Partial<Record<keyof Request, AnyClass>>)
     }
     const key: string = memberKey(args[0], args[1]);
     assertNotRegistered(key, 'defineRequest');
+    assertDeclaredOnce(key, 'defineRequest');
     const r: Record<string, Record<string, PropertyDefinition | FilePropertyDefinition>> = {};
     for (const k in request) {
       const dto = request[k as keyof Request];

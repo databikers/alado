@@ -2,7 +2,7 @@ import { injector } from '@injector';
 import { Response } from '@dto';
 import { initializeInjector } from './initialize-injector';
 import { memberKey } from './class-key';
-import { assertNotRegistered } from './registered-members';
+import { assertDeclaredOnce, assertNotRegistered } from './registered-members';
 
 export function defineResponse(response: Response<any>) {
   initializeInjector();
@@ -16,6 +16,7 @@ export function defineResponse(response: Response<any>) {
     ] = args;
     const key = memberKey(controller, method);
     assertNotRegistered(key, 'defineResponse');
+    assertDeclaredOnce(key, 'defineResponse');
     injector.injected.responseMapping[key] = response;
   };
 }

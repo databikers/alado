@@ -2,7 +2,7 @@ import { AuthAlternative, RequestAuthentication } from '@dto';
 import { injector } from '@injector';
 import { initializeInjector } from './initialize-injector';
 import { memberKey } from './class-key';
-import { assertNotRegistered } from './registered-members';
+import { assertDeclaredOnce, assertNotRegistered } from './registered-members';
 
 /**
  * Authentication for a route. Every argument is an alternative and any one of them is enough:
@@ -20,6 +20,7 @@ export function withAuth(...alternatives: AuthAlternative[]) {
     ] = args;
     const key = memberKey(controller, method);
     assertNotRegistered(key, 'withAuth');
+    assertDeclaredOnce(key, 'withAuth');
     // one strategy is kept as it is, so a route with a single one is configured exactly as before
     injector.injected.authMapping[key] =
       alternatives.length === 1 && !Array.isArray(alternatives[0]) ? alternatives[0] : alternatives;

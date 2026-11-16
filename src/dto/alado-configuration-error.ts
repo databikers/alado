@@ -3,7 +3,8 @@ export type AladoConfigurationErrorCode =
   | 'ROUTE_RESERVED_FOR_OPEN_API'
   | 'HEADER_DECLARED_TWICE'
   | 'BODY_NOT_ALLOWED'
-  | 'INVALID_PATH_PARAMETER';
+  | 'INVALID_PATH_PARAMETER'
+  | 'DECORATOR_REPEATED';
 
 /**
  * Thrown while the application is being set up (never for a request): the configuration cannot
