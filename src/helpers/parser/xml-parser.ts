@@ -1,3 +1,5 @@
+import { deprecatedJsonPropertiesRegExp } from '@const';
+
 type XmlValue = string | XmlObject | XmlValue[];
 type XmlObject = { [key: string]: XmlValue };
 
@@ -8,11 +10,7 @@ type NamespaceScope = {
 
 // Same keys the JSON body parser drops: assigning them on a plain object can
 // replace its prototype (__proto__) or shadow built-ins.
-const unsafeKeys: Set<string> = new Set([
-  '__proto__',
-  'constructor',
-  'prototype',
-]);
+const isUnsafeKey = (key: string): boolean => deprecatedJsonPropertiesRegExp.test(key);
 
 // Elements are parsed recursively: without a limit, deep nesting ends in a RangeError whose
 // message ("Maximum call stack size exceeded") reaches the client. Real documents stay far below it.
@@ -141,7 +139,7 @@ export function xmlParser(xmlInput: string): XmlObject {
           throw new Error(`Attribute "${shown}" repeated`);
         }
         seen.add(attribute.name);
-        if (!unsafeKeys.has(attribute.name)) {
+        if (!isUnsafeKey(attribute.name)) {
           attrs[attribute.name] = decodeEntities(attribute.value);
         }
       }
@@ -202,7 +200,7 @@ export function xmlParser(xmlInput: string): XmlObject {
   }
 
   function addChild(parent: XmlObject, key: string, value: XmlValue): void {
-    if (unsafeKeys.has(key)) {
+    if (isUnsafeKey(key)) {
       return;
     }
     if (Object.prototype.hasOwnProperty.call(parent, key)) {
@@ -386,7 +384,7 @@ export function xmlParser(xmlInput: string): XmlObject {
       rootName,
       rootValue,
     ] = rootElement;
-    if (!unsafeKeys.has(rootName)) {
+    if (!isUnsafeKey(rootName)) {
       root[rootName] = rootValue;
     }
   }

@@ -1,10 +1,5 @@
+import { deprecatedJsonPropertiesRegExp } from '@const';
 import { HttpError } from '@dto';
-
-const unsafeKeys: Set<string> = new Set([
-  '__proto__',
-  'constructor',
-  'prototype',
-]);
 
 function decodeComponent(value: string): string {
   try {
@@ -26,13 +21,14 @@ function isArrayKey(key: string): boolean {
 
 /**
  * Adds one decoded field to a query or form object: `key[]` and a repeated key give an array of
- * every value in order (`a=1&a[]=2` keeps both, like two `a=` keys), a single key a string. Keys
- * that would reach the prototype (__proto__, constructor, prototype) are dropped.
+ * every value in order (`a=1&a[]=2` keeps both, like two `a=` keys), a single key a string. The keys
+ * JSON bodies drop (__proto__, constructor, prototype, __defineGetter__, __defineSetter__) are dropped
+ * here too, tested on the name without its `[]`: `__defineGetter__[]` is `__defineGetter__`.
  */
 export function appendField(target: Record<string, any>, key: string, value: string): void {
   const listed: boolean = isArrayKey(key);
   const name: string = listed ? key.slice(0, -2) : key;
-  if (unsafeKeys.has(name)) {
+  if (deprecatedJsonPropertiesRegExp.test(name)) {
     return;
   }
   if (!Object.prototype.hasOwnProperty.call(target, name)) {
