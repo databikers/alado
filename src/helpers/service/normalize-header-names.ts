@@ -1,5 +1,6 @@
 import { AccessControlConfig, AladoConfigurationError, Context } from '@dto';
 import { mapAuth } from './auth-alternatives';
+import { mapAccessControl } from './access-control-alternatives';
 
 const HEADERS_PREFIX: string = 'headers.';
 const HEADERS_BRACKET_PREFIX: string = 'headers[';
@@ -47,8 +48,8 @@ export function normalizeHeaderNames(context: Context<any>): void {
   if (context.auth) {
     context.auth = mapAuth(context.auth, (auth) => ({ ...auth, inputProperty: lowerHeaderPath(auth.inputProperty) }));
   }
-  if (Array.isArray(context.accessControl)) {
-    context.accessControl = context.accessControl.map((rule: AccessControlConfig<any>) => ({
+  if (context.accessControl) {
+    context.accessControl = mapAccessControl(context.accessControl, (rule: AccessControlConfig<any>) => ({
       ...rule,
       inputProperty: lowerHeaderPath(rule.inputProperty),
       compareWithProperty: lowerHeaderPath(rule.compareWithProperty),

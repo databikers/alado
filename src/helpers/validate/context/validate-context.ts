@@ -141,42 +141,73 @@ function validateAccessControlPath(name: string, path: unknown) {
  * when the route is registered: known keys only, a readable input, an error to answer with, and at
  * least one check (expectedValue, compareWithProperty or accessControlHandler).
  */
-function validateAccessControl(accessControl: unknown) {
-  if (!Array.isArray(accessControl)) {
-    throw new Error(`Context.accessControl should be an array of rules`);
+function validateAccessControlRule(rule: any, name: string) {
+  if (!rule || typeof rule !== 'object' || Array.isArray(rule)) {
+    throw new Error(`${name} should be an object`);
   }
-  accessControl.forEach((rule: any, i: number) => {
-    const name: string = `Context.accessControl[${i}]`;
-    if (!rule || typeof rule !== 'object' || Array.isArray(rule)) {
-      throw new Error(`${name} should be an object`);
+  for (const key in rule) {
+    if (!accessControlKeys.has(key)) {
+      throw new Error(`${name}.${key} is not a rule property (known: ${[...accessControlKeys].join(', ')})`);
     }
-    for (const key in rule) {
-      if (!accessControlKeys.has(key)) {
-        throw new Error(`${name}.${key} is not a rule property (known: ${[...accessControlKeys].join(', ')})`);
-      }
+  }
+  validateAccessControlPath(`${name}.inputProperty`, rule.inputProperty);
+  if (rule.compareWithProperty !== undefined) {
+    validateAccessControlPath(`${name}.compareWithProperty`, rule.compareWithProperty);
+  }
+  for (const fn of [
+    'transformInputProperty',
+    'accessControlHandler',
+  ]) {
+    if (rule[fn] !== undefined && typeof rule[fn] !== 'function') {
+      throw new Error(`${name}.${fn} should be a function`);
     }
-    validateAccessControlPath(`${name}.inputProperty`, rule.inputProperty);
-    if (rule.compareWithProperty !== undefined) {
-      validateAccessControlPath(`${name}.compareWithProperty`, rule.compareWithProperty);
+  }
+  if (
+    rule.expectedValue === undefined &&
+    rule.compareWithProperty === undefined &&
+    rule.accessControlHandler === undefined
+  ) {
+    throw new Error(
+      `${name} checks nothing: set expectedValue, compareWithProperty or accessControlHandler (it would allow every request)`,
+    );
+  }
+  validateError(name, { statusCode: rule.statusCode, message: rule.message }, 'statusCode/message');
+}
+
+/**
+ * Context.accessControl: a list of rules that must all pass, or `{ anyOf }`, a non-empty list of
+ * alternatives, each a rule or a non-empty group of rules (no group inside a group). An empty group
+ * would allow every request.
+ */
+function validateAccessControl(accessControl: unknown) {
+  if (Array.isArray(accessControl)) {
+    accessControl.forEach((rule: any, i: number) => validateAccessControlRule(rule, `Context.accessControl[${i}]`));
+    return;
+  }
+  const anyOf: unknown = (accessControl as any)?.anyOf;
+  if (
+    !accessControl ||
+    typeof accessControl !== 'object' ||
+    !Array.isArray(anyOf) ||
+    Object.keys(accessControl).some((key: string) => key !== 'anyOf')
+  ) {
+    throw new Error(
+      `Context.accessControl should be an array of rules (all must pass) or { anyOf: [...] } (any alternative is enough)`,
+    );
+  }
+  if (!anyOf.length) {
+    throw new Error(`Context.accessControl.anyOf should list at least one alternative`);
+  }
+  anyOf.forEach((alternative: unknown, i: number) => {
+    const name: string = `Context.accessControl.anyOf[${i}]`;
+    if (!Array.isArray(alternative)) {
+      validateAccessControlRule(alternative, name);
+      return;
     }
-    for (const fn of [
-      'transformInputProperty',
-      'accessControlHandler',
-    ]) {
-      if (rule[fn] !== undefined && typeof rule[fn] !== 'function') {
-        throw new Error(`${name}.${fn} should be a function`);
-      }
+    if (!alternative.length) {
+      throw new Error(`${name} is an empty group of rules: it would allow every request`);
     }
-    if (
-      rule.expectedValue === undefined &&
-      rule.compareWithProperty === undefined &&
-      rule.accessControlHandler === undefined
-    ) {
-      throw new Error(
-        `${name} checks nothing: set expectedValue, compareWithProperty or accessControlHandler (it would allow every request)`,
-      );
-    }
-    validateError(name, { statusCode: rule.statusCode, message: rule.message }, 'statusCode/message');
+    alternative.forEach((rule: any, j: number) => validateAccessControlRule(rule, `${name}[${j}]`));
   });
 }
 

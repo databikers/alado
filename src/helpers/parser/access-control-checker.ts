@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'crypto';
 import { AccessControlConfig, AladoServerError, Context } from '@dto';
 import { getProperty } from '../accessor';
 import { checkDeclaredInput } from '../validate/context/request-input';
+import { accessControlAlternatives } from '../service/access-control-alternatives';
 
 const isMissing = (value: unknown): boolean => value === undefined || value === null;
 
@@ -71,10 +72,13 @@ function isValidRuleInput(
   ].includes(typeof value);
 }
 
-export async function accessControlChecker(context: Context<any>, request: any): Promise<AladoServerError | void> {
-  const { accessControl } = context;
-  let success: boolean = true;
-  for (const item of accessControl) {
+/** The rules of one alternative in order: the error of the first that refuses, or undefined when all pass. */
+async function checkRules(
+  context: Context<any>,
+  request: any,
+  rules: AccessControlConfig<any>[],
+): Promise<AladoServerError | undefined> {
+  for (const item of rules) {
     const {
       inputProperty,
       transformInputProperty,
@@ -84,6 +88,7 @@ export async function accessControlChecker(context: Context<any>, request: any):
       expectedValue,
       accessControlHandler,
     } = item;
+    let success: boolean = true;
 
     const rawValue: unknown = getProperty(request, inputProperty);
     // only awaited when a declared validator is async
@@ -131,4 +136,21 @@ export async function accessControlChecker(context: Context<any>, request: any):
       return { statusCode, message };
     }
   }
+}
+
+/**
+ * Checks Context.accessControl: alternatives are tried in the order declared and the first whose
+ * rules all pass allows the request (the rest are not run). When none does, the error is the one of
+ * the first alternative (its first refusing rule).
+ */
+export async function accessControlChecker(context: Context<any>, request: any): Promise<AladoServerError | void> {
+  let firstError: AladoServerError | undefined;
+  for (const rules of accessControlAlternatives(context.accessControl)) {
+    const error: AladoServerError | undefined = await checkRules(context, request, rules);
+    if (!error) {
+      return;
+    }
+    firstError ??= error;
+  }
+  return firstError;
 }

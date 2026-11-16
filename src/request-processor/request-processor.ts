@@ -9,6 +9,7 @@ import { RequestProcessorOptions } from '@options';
 import { AladoServerError, Context, ContextRequest, HttpError, Request, Response } from '@dto';
 import {
   accessControlChecker,
+  accessControlRules,
   authenticate,
   authStrategies,
   bodyMethods,
@@ -146,7 +147,7 @@ function declaredFileNames(context: Context<any>): ReadonlySet<string> {
 function bodyStage(context: Context<any>): BodyStage {
   let stage: BodyStage | undefined = bodyStages.get(context);
   if (stage === undefined) {
-    const accessControlPaths: unknown[] = (context.accessControl || []).flatMap((rule) => [
+    const accessControlPaths: unknown[] = accessControlRules(context.accessControl).flatMap((rule) => [
       rule.inputProperty,
       rule.compareWithProperty,
     ]);
@@ -192,7 +193,7 @@ function readsQuery(context: Context<any>): boolean {
   if (reads === undefined) {
     const paths: string[] = [
       ...authStrategies(context.auth).map((auth) => auth.inputProperty),
-      ...(context.accessControl || []).flatMap((rule) => [
+      ...accessControlRules(context.accessControl).flatMap((rule) => [
         rule.inputProperty,
         rule.compareWithProperty,
       ]),
@@ -725,7 +726,7 @@ export class RequestProcessor {
           }
         }
         // Access control
-        if (Array.isArray(context.accessControl) && context.accessControl.length) {
+        if (accessControlRules(context.accessControl).length) {
           if (stage === 'accessControl') {
             await readBody();
           }

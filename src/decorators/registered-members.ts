@@ -25,7 +25,8 @@ const declaredMembers: Set<string> = new Set<string>();
 
 const howToCombine: Record<string, string> = {
   withAuth: 'pass every strategy to one @withAuth: @withAuth(a, b) for any of them, @withAuth(allOf(a, b)) for all',
-  accessControl: 'list every rule in one @accessControl([...])',
+  accessControl:
+    'list every rule in one @accessControl: @accessControl([a, b]) for all of them, @accessControl(a, b) for any',
   defineRequest: 'declare every request part in one @defineRequest({ headers, path, query, body, files })',
   defineResponse: 'a method has one response definition',
 };

@@ -1,4 +1,4 @@
-import { AuthAlternative, RequestAuthentication } from '@dto';
+import { AccessControlConfig, AuthAlternative, RequestAuthentication } from '@dto';
 import { injector } from '@injector';
 import { initializeInjector } from './initialize-injector';
 import { memberKey } from './class-key';
@@ -28,10 +28,11 @@ export function withAuth(...alternatives: AuthAlternative[]) {
 }
 
 /**
- * A group of strategies that must all pass, the same as an array: `@withAuth(allOf(apiKey, bearer))`
- * is `@withAuth([apiKey, bearer])`. Spelled out, it cannot be confused with `@withAuth(apiKey, bearer)`
- * (either one), which is what `@withAuth(...[apiKey, bearer])` silently becomes.
+ * A group that must all pass, the same as an array: `@withAuth(allOf(apiKey, bearer))` is
+ * `@withAuth([apiKey, bearer])` and `@accessControl(allOf(member, owner), admin)` is
+ * `@accessControl([member, owner], admin)`. Spelled out, it cannot be confused with
+ * `@withAuth(apiKey, bearer)` (either one), which is what `@withAuth(...[apiKey, bearer])` silently becomes.
  */
-export function allOf(...strategies: RequestAuthentication[]): RequestAuthentication[] {
-  return strategies;
+export function allOf<T extends RequestAuthentication | AccessControlConfig<any>>(...items: T[]): T[] {
+  return items;
 }

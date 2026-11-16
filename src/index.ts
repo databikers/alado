@@ -2,6 +2,8 @@ export {
   AladoConfigurationError,
   HttpError,
   AccessControlConfig,
+  AccessControlAlternative,
+  ContextAccessControl,
   Context,
   ContextRequest,
   RequestAuthentication,
