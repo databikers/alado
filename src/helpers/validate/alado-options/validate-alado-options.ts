@@ -1,5 +1,6 @@
 import { AladoServerOptions, CorsOptions, OpenApiDoc, OpenApiDocInfo } from '@options';
 import { AladoServerLogger } from '@dto';
+import { validateHeaderName, validateHeaderValue } from 'http';
 import { validateSecurityHeaders } from '../../service/security-headers';
 
 function validatePort(port: number) {
@@ -116,6 +117,34 @@ function validateOpenApiDoc(openApiDoc: OpenApiDoc) {
   }
 }
 
+/**
+ * `headers` go out with every response. A name or value Node refuses (a line break, a space in the
+ * name) would make every response fail to be written, and the client would only see its connection
+ * reset: refused here, at startup, naming the header.
+ */
+function validateHeaders(headers: unknown) {
+  if (headers === undefined) {
+    return;
+  }
+  if (!headers || typeof headers !== 'object' || Array.isArray(headers)) {
+    throw new Error('AladoServerOptions.headers should be an object of header names and string values');
+  }
+  for (const [
+    name,
+    value,
+  ] of Object.entries(headers)) {
+    if (typeof value !== 'string') {
+      throw new Error(`AladoServerOptions.headers["${name}"] should be a string`);
+    }
+    try {
+      validateHeaderName(name);
+      validateHeaderValue(name, value);
+    } catch (e) {
+      throw new Error(`AladoServerOptions.headers["${name}"]: ${(e as Error).message}`, { cause: e });
+    }
+  }
+}
+
 function validateLogger(logger: AladoServerLogger | undefined) {
   if (!logger) {
     return;
@@ -199,6 +228,7 @@ export function validateAladoOptions(options: AladoServerOptions) {
   validatePort(port);
   validateCors(cors);
   validateOpenApiDoc(openApiDoc);
+  validateHeaders(options.headers);
   validateLogger(logger);
   validateVerbose(options);
   validateMaxBodySize(options);
