@@ -77,13 +77,16 @@ describe('a logger that throws', () => {
 
 describe('an error response that cannot be written', () => {
   const logged: unknown[] = [];
-  // a header value Node refuses: every response, the error response too, fails to write
+  const headers: Record<string, string> = { 'X-Fine': '1' };
   const app = new AladoServer(
     baseOptions('logger-failures-headers', {
-      headers: { 'X-Broken': 'a\nb' },
+      headers,
       logger: { log: () => undefined, error: (e: unknown) => logged.push(e) },
     }),
   );
+  // a header value Node refuses, set after startup (where it is refused): every response, the error
+  // response too, fails to write
+  headers['X-Broken'] = 'a\nb';
   let port: number;
 
   before(async () => {

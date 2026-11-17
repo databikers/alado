@@ -153,6 +153,58 @@ describe('validateAladoOptions', () => {
     );
   });
 
+  it('accepts headers of valid names and string values', () => {
+    assert.doesNotThrow(() =>
+      validateAladoOptions({ ...valid(), headers: { 'X-Api': '1', 'Cache-Control': 'no-store' } }),
+    );
+    assert.doesNotThrow(() => validateAladoOptions({ ...valid(), headers: {} }));
+  });
+
+  for (const [
+    label,
+    headers,
+    message,
+  ] of [
+    [
+      'a string',
+      'x',
+      /AladoServerOptions\.headers should be an object/,
+    ],
+    [
+      'an array',
+      ['X-Api: 1'],
+      /AladoServerOptions\.headers should be an object/,
+    ],
+    [
+      'null',
+      null,
+      /AladoServerOptions\.headers should be an object/,
+    ],
+    [
+      'a number value',
+      { 'X-Api': 1 },
+      /AladoServerOptions\.headers\["X-Api"\] should be a string/,
+    ],
+    [
+      'a line break in a value',
+      { 'X-Bad': 'a\r\nInjected: 1' },
+      /AladoServerOptions\.headers\["X-Bad"\]: Invalid character/,
+    ],
+    [
+      'a space in a name',
+      { 'X Bad': '1' },
+      /AladoServerOptions\.headers\["X Bad"\]: Header name must be a valid HTTP token/,
+    ],
+  ] as [
+    string,
+    unknown,
+    RegExp,
+  ][]) {
+    it(`rejects headers with ${label}`, () => {
+      assert.throws(() => validateAladoOptions({ ...valid(), headers }), message);
+    });
+  }
+
   it('validates logger, verbose, maxBodySizeBytes', () => {
     assert.throws(() => validateAladoOptions({ ...valid(), logger: {} }), /logger\.log/);
     assert.throws(() => validateAladoOptions({ ...valid(), verbose: 'yes' }), /verbose/);
