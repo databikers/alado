@@ -53,10 +53,28 @@ export function resolveSwaggerUiFile(pathname: string, docsRoute: string): strin
 const htmlAttribute = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** Swagger UI's index.html, with a <base> so its relative asset URLs stay under the docs route. */
-export function swaggerIndexHtml(html: string, docsRoute: string): string {
+/** The docs page title: "Alado | <openApiDoc.info.title>", or "Alado" when the API has no title. */
+export function swaggerPageTitle(apiTitle?: unknown): string {
+  const name: string = typeof apiTitle === 'string' ? apiTitle.trim() : '';
+  return name ? `Alado | ${name}` : 'Alado';
+}
+
+/**
+ * Swagger UI's index.html, with a <base> so its relative asset URLs stay under the docs route, and
+ * the page title (Swagger UI's own "Swagger UI") replaced by `title`, escaped: it is the API's text.
+ */
+export function swaggerIndexHtml(html: string, docsRoute: string, title: string = swaggerPageTitle()): string {
   const base: string = `<base href="${htmlAttribute(`${clearRoutePath(docsRoute || '')}/`)}" />`;
-  return html.replace(/<head([^>]*)>/i, (head: string) => `${head}\n    ${base}`);
+  const titleTag: string = `<title>${htmlAttribute(title)}</title>`;
+  let withTitle: boolean = false;
+  const page: string = html.replace(/<title>[^<]*<\/title>/i, () => {
+    withTitle = true;
+    return titleTag;
+  });
+  return page.replace(
+    /<head([^>]*)>/i,
+    (head: string) => `${head}\n    ${base}${withTitle ? '' : `\n    ${titleTag}`}`,
+  );
 }
 
 /**
@@ -365,6 +383,7 @@ export class RequestProcessor {
       this.swaggerIndex = swaggerIndexHtml(
         readFileSync(join(swaggerUiDirectory, 'index.html'), 'utf8'),
         requestProcessorOptions.openApiDoc.route as string,
+        swaggerPageTitle(requestProcessorOptions.openApiDoc.info?.title),
       );
       this.swaggerInitializer = readFileSync(join(swaggerUiDirectory, SWAGGER_INITIALIZER_FILE_NAME), 'utf8').replace(
         'https://petstore.swagger.io/v2/swagger.json',
