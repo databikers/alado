@@ -69,7 +69,8 @@ const partFilenameRegExp: RegExp = /(?:^|[;\s])filename="([^"]*)"/i;
 const partDispositionRegExp: RegExp = /^content-disposition:([^\r\n]*)$/im;
 const partContentTypeRegExp: RegExp = /^content-type:([^\r\n]*)$/im;
 // C0 controls, DEL and C1 controls: a NUL makes fs calls throw, ESC and CSI (\x1b, \x9b) start terminal
-// escape sequences that can rewrite log lines
+// escape sequences that can rewrite log lines. Matching control characters is the point of this one
+// eslint-disable-next-line no-control-regex
 const controlCharsRegExp: RegExp = /[\u0000-\u001f\u007f-\u009f]/g;
 
 function withoutControlChars(value: string): string {
