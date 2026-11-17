@@ -95,23 +95,26 @@ function validateCors(cors: CorsOptions) {
   // '*' with allowedCredentials is accepted: the request's own Origin is sent back (see corsAllowOrigin)
 }
 
+// errors name the option as it is written: AladoServerOptions.openApiDoc
 function validateOpenApiDoc(openApiDoc: OpenApiDoc) {
   if (!openApiDoc || typeof openApiDoc !== 'object') {
-    throw new Error('AladoServerOptions.documentProperty should be an object');
+    throw new Error('AladoServerOptions.openApiDoc should be an object');
   }
   if (typeof openApiDoc?.enable !== 'boolean') {
-    throw new Error('AladoServerOptions.documentProperty.enable should be a boolean');
+    throw new Error('AladoServerOptions.openApiDoc.enable should be a boolean');
   } else if (!openApiDoc.enable) {
     return;
   }
   if (typeof openApiDoc.route !== 'string') {
-    throw new Error('AladoServerOptions.documentProperty.route should be a non-empty string');
+    throw new Error("AladoServerOptions.openApiDoc.route should be a string, the path of the docs (such as '/docs')");
   }
-  if (typeof openApiDoc.info !== 'object') {
-    throw new Error('AladoServerOptions.documentProperty.info should be an object');
+  // typeof null and typeof [] are 'object' too: neither is an info object
+  const { info } = openApiDoc;
+  if (!info || typeof info !== 'object' || Array.isArray(info)) {
+    throw new Error('AladoServerOptions.openApiDoc.info should be an object ({ title, version, description })');
   }
-  for (const key in openApiDoc.info) {
-    if (typeof openApiDoc?.info[key as keyof OpenApiDocInfo] !== 'string') {
+  for (const key in info) {
+    if (typeof info[key as keyof OpenApiDocInfo] !== 'string') {
       throw new Error(`AladoServerOptions.openApiDoc.info.${key} should be a string`);
     }
   }
