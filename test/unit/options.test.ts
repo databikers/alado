@@ -23,9 +23,12 @@ describe('validateAladoOptions', () => {
     -1,
     65536,
     1.5,
+    NaN,
+    Infinity,
+    -Infinity,
   ]) {
-    it(`rejects port ${JSON.stringify(port)}`, () => {
-      assert.throws(() => validateAladoOptions({ ...valid(), port }), /port/);
+    it(`rejects port ${typeof port === 'number' ? String(port) : JSON.stringify(port)}`, () => {
+      assert.throws(() => validateAladoOptions({ ...valid(), port }), /AladoServerOptions\.port should be/);
     });
   }
 
