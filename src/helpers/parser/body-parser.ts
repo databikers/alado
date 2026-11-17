@@ -7,6 +7,7 @@ import { xmlParser } from './xml-parser';
 import { JsonDepthError, parseJson } from './json-parser';
 import { appendField } from './query-parser';
 import { FILE_SIGNATURE_BYTES, uploadedFileHeads } from '../validate/context/file-signature';
+import { Deadline, DeadlineTracker } from '../service/deadline-tracker';
 
 // "application/xml; charset=utf-8" is still XML, and so are +xml types such as SOAP 1.2's application/soap+xml
 // media type without parameters, lower-cased: "Application/JSON; charset=utf-8" -> "application/json"
@@ -259,47 +260,60 @@ function abortOversizedBody(req: IncomingMessage, res: OutgoingMessage) {
 
 const bodyTimeout: AladoServerError = { statusCode: 408, message: 'Request body timeout' };
 
+type IdleWatch = { touch: () => void; done: () => void };
+
 /**
- * Reads a body with `read()` and refuses it with 408 when no part of it arrives for `idleMs`
- * (0: no limit): a client that sends half a body and then stalls would otherwise hold the buffered
- * part until Node's requestTimeout (300 s by default). The timer restarts with every chunk, so a slow
- * but steady upload is not cut off. Like an oversized body, the rest is not read and the connection
- * is closed after the response.
+ * bodyIdleTimeoutMs for one body read: a deadline in the shared tracker that every chunk restarts.
+ * When no part of the body arrives in time, the read is refused with 408: a client that sends half a
+ * body and then stalls would otherwise hold the buffered part until Node's requestTimeout (300 s by
+ * default). Like an oversized body, the rest is not read and the connection is closed after the
+ * response. It works inside the parser's own promise and data listener: a timer per request, a second
+ * listener and a race against a timeout promise cost about 13% of a small JSON route.
  */
-export async function readBodyWithin<T>(
+function idleWatch(
+  deadlines: DeadlineTracker | undefined,
   req: IncomingMessage,
   res: OutgoingMessage,
-  idleMs: number,
-  read: () => Promise<T>,
-): Promise<T> {
-  if (!idleMs) {
-    return read();
+  reject: (error: AladoServerError) => void,
+): IdleWatch | undefined {
+  if (!deadlines) {
+    return undefined;
   }
-  let timer: NodeJS.Timeout | undefined;
-  let onChunk: (() => void) | undefined;
-  const stalled: Promise<never> = new Promise<never>((_, reject) => {
-    const expire = () => {
-      abortOversizedBody(req, res);
-      reject(bodyTimeout);
-    };
-    onChunk = () => {
-      clearTimeout(timer);
-      timer = setTimeout(expire, idleMs);
-    };
-    onChunk();
-    req.on('data', onChunk);
+  const deadline: Deadline = deadlines.add(() => {
+    abortOversizedBody(req, res);
+    reject(bodyTimeout);
   });
-  // never left unhandled when the body is read in time
-  stalled.catch(() => {});
-  try {
-    return await Promise.race([
-      read(),
-      stalled,
-    ]);
-  } finally {
-    clearTimeout(timer);
-    req.removeListener('data', onChunk!);
+  return {
+    touch: () => deadlines.touch(deadline),
+    done: () => deadlines.remove(deadline),
+  };
+}
+
+/** resolve/reject that also end the idle deadline, or the originals when there is none. */
+function settledWith<T>(
+  idle: IdleWatch | undefined,
+  resolve: (value: T) => void,
+  reject: (error: any) => void,
+): [
+  (value: T) => void,
+  (error: any) => void,
+] {
+  if (!idle) {
+    return [
+      resolve,
+      reject,
+    ];
   }
+  return [
+    (value: T) => {
+      idle.done();
+      resolve(value);
+    },
+    (error: any) => {
+      idle.done();
+      reject(error);
+    },
+  ];
 }
 
 function collectChunks(
@@ -309,8 +323,10 @@ function collectChunks(
   received: ReceivedBody,
   reject: (error: AladoServerError) => void,
   textLimit: number = 0,
+  idle?: IdleWatch,
 ) {
   return (chunk: Buffer) => {
+    idle?.touch();
     received.bytes += chunk.length;
     if ((limit && received.bytes > limit) || (textLimit && received.bytes > textLimit)) {
       abortOversizedBody(req, res);
@@ -355,6 +371,8 @@ export async function bodyParser(
   limit: number,
   acceptFiles: boolean = true,
   fileOptions: MultipartFileOptions = {},
+  // bodyIdleTimeoutMs (undefined: no limit)
+  idleDeadlines?: DeadlineTracker,
 ) {
   const { repeatedFiles = 'last', maxFilesPerField = 0, fieldNames, maxParts = 0 } = fileOptions;
   const contentType = req.headers['content-type'];
@@ -397,9 +415,15 @@ export async function bodyParser(
     // `.buffer` must not reach memory outside this body.
     const declared: number = Number.isSafeInteger(declaredLength) && declaredLength > 0 ? declaredLength : 0;
     let whole: Buffer | undefined;
-    await new Promise<void>((resolve, reject) => {
+    await new Promise<void>((resolveRead, rejectRead) => {
+      const idle: IdleWatch | undefined = idleWatch(idleDeadlines, req, res, rejectRead);
+      const [
+        resolve,
+        reject,
+      ] = settledWith<void>(idle, resolveRead, rejectRead);
       const collect = collectChunks(req, res, limit, received, reject);
       req.on('data', (chunk: Buffer) => {
+        idle?.touch();
         if (whole) {
           if (received.bytes + chunk.length > whole.length) {
             // more than Content-Length: Node's HTTP parser does not let it through, refuse it anyway
@@ -540,8 +564,13 @@ export async function bodyParser(
       });
     });
   } else {
-    await new Promise<void>((resolve, reject) => {
-      req.on('data', collectChunks(req, res, limit, received, reject, textLimits.maxBytes));
+    await new Promise<void>((resolveRead, rejectRead) => {
+      const idle: IdleWatch | undefined = idleWatch(idleDeadlines, req, res, rejectRead);
+      const [
+        resolve,
+        reject,
+      ] = settledWith<void>(idle, resolveRead, rejectRead);
+      req.on('data', collectChunks(req, res, limit, received, reject, textLimits.maxBytes, idle));
       req.once('error', onRequestError(reject));
       const readText = (): void => {
         if (binary) {

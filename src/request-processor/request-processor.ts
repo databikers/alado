@@ -14,7 +14,6 @@ import {
   authStrategies,
   bodyMethods,
   bodyParser,
-  readBodyWithin,
   bodyReaders,
   queryParser,
   clearRoutePath,
@@ -30,6 +29,8 @@ import {
   swaggerUiAssetPath,
   swaggerUiFileNames,
   safeLog,
+  DeadlineTracker,
+  Deadline,
 } from '@helper';
 
 /**
@@ -118,27 +119,8 @@ function hasKeys(value: any): boolean {
   return false;
 }
 
-const HANDLER_TIMEOUT: unique symbol = Symbol('alado.handlerTimeout');
-
-/**
- * The handler's response, or HANDLER_TIMEOUT when it takes longer than `ms`. A handler that never
- * settles would otherwise hold its connection (and everything the request references) for good.
- * Whatever the handler does after the timeout is ignored, a late rejection included.
- */
-function answerWithin<T>(pending: T | Promise<T>, ms: number): Promise<T | typeof HANDLER_TIMEOUT> {
-  return new Promise((resolve, reject) => {
-    const timer: NodeJS.Timeout = setTimeout(() => resolve(HANDLER_TIMEOUT), ms);
-    Promise.resolve(pending).then(
-      (value: T) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
-  });
+function isThenable<T>(value: T | Promise<T>): value is Promise<T> {
+  return value !== null && typeof value === 'object' && typeof (value as Promise<T>).then === 'function';
 }
 
 const NO_SNIFF_HEADER: string = 'x-content-type-options';
@@ -369,9 +351,18 @@ export class RequestProcessor {
   private swaggerJson?: string;
   private swaggerJsonRevision: number = -1;
   private corsMethods: WeakMap<string[], { count: number; value: string }> = new WeakMap();
+  // handlerTimeoutMs and bodyIdleTimeoutMs, without a timer per request (undefined: no limit)
+  private readonly handlerDeadlines?: DeadlineTracker;
+  private readonly bodyDeadlines?: DeadlineTracker;
 
   constructor(requestProcessorOptions: RequestProcessorOptions) {
     this.options = requestProcessorOptions;
+    if (requestProcessorOptions.handlerTimeoutMs) {
+      this.handlerDeadlines = new DeadlineTracker(requestProcessorOptions.handlerTimeoutMs);
+    }
+    if (requestProcessorOptions.bodyIdleTimeoutMs) {
+      this.bodyDeadlines = new DeadlineTracker(requestProcessorOptions.bodyIdleTimeoutMs);
+    }
     this.serverSetsNoSniff = Object.keys(requestProcessorOptions.headers || {}).some(
       (name: string) => name.toLowerCase() === NO_SNIFF_HEADER,
     );
@@ -696,20 +687,19 @@ export class RequestProcessor {
             return;
           }
           bodyRead = true;
-          const r = await readBodyWithin(req, res, this.options.bodyIdleTimeoutMs || 0, () =>
-            bodyParser(
-              req,
-              res,
-              // the route's own limit, when it sets one
-              (context.options?.maxBodySizeBytes ?? this.options.maxBodySizeBytes) as number,
-              Boolean(context.options?.allowUnknownFields) || hasKeys(context.request.files),
-              {
-                repeatedFiles: this.options.parsing?.repeatedFiles,
-                maxFilesPerField: this.options.parsing?.maxFilesPerField,
-                maxParts: this.options.parsing?.maxParts,
-                fieldNames: context.options?.allowUnknownFields ? undefined : declaredFileNames(context),
-              },
-            ),
+          const r = await bodyParser(
+            req,
+            res,
+            // the route's own limit, when it sets one
+            (context.options?.maxBodySizeBytes ?? this.options.maxBodySizeBytes) as number,
+            Boolean(context.options?.allowUnknownFields) || hasKeys(context.request.files),
+            {
+              repeatedFiles: this.options.parsing?.repeatedFiles,
+              maxFilesPerField: this.options.parsing?.maxFilesPerField,
+              maxParts: this.options.parsing?.maxParts,
+              fieldNames: context.options?.allowUnknownFields ? undefined : declaredFileNames(context),
+            },
+            this.bodyDeadlines,
           );
           // a JSON body may be false, 0, "" or null: a value the client sent, not a missing body
           if (r.body !== undefined) {
@@ -771,19 +761,42 @@ export class RequestProcessor {
             return this.respondError(res, error, backgroundHeaders);
           }
         }
+        // set once the handler took longer than handlerTimeoutMs and the 503 went out: whatever the
+        // handler does afterwards, a late rejection included, is ignored
+        let timedOut: boolean = false;
         try {
-          const timeoutMs: number = this.options.handlerTimeoutMs || 0;
-          const response: Response<any> | typeof HANDLER_TIMEOUT = timeoutMs
-            ? await answerWithin(handler(request), timeoutMs)
-            : await handler(request);
-          if (response === HANDLER_TIMEOUT) {
-            this.logError(new Error(`Handler of ${method} ${uri || '/'} did not answer within ${timeoutMs} ms`), 503);
-            // the handler may still be running: nothing more is read from this connection
-            res.setHeader('Connection', 'close');
-            return this.respondError(res, { statusCode: 503, message: 'Service Unavailable' }, backgroundHeaders);
+          const pending: Response<any> | Promise<Response<any>> = handler(request);
+          const deadlines: DeadlineTracker | undefined = this.handlerDeadlines;
+          let response: Response<any>;
+          if (deadlines && isThenable(pending)) {
+            // a deadline in the shared tracker, not a timer per request (one cost alado about 15% of a
+            // small route); its callback answers the 503 itself, so the handler is not wrapped either
+            const deadline: Deadline = deadlines.add(() => {
+              timedOut = true;
+              this.answerHandlerTimeout(
+                res,
+                `${method} ${uri || '/'}`,
+                this.options.handlerTimeoutMs as number,
+                backgroundHeaders,
+              );
+            });
+            try {
+              response = await pending;
+            } finally {
+              deadlines.remove(deadline);
+            }
+            if (timedOut) {
+              return;
+            }
+          } else {
+            // no limit, or a handler that answered synchronously
+            response = isThenable(pending) ? await pending : pending;
           }
           return this.respond(res, response, backgroundHeaders);
         } catch (e: any) {
+          if (timedOut) {
+            return;
+          }
           const clientError = toClientError(e);
           this.logError(e, clientError.statusCode);
           return this.respondError(res, clientError, backgroundHeaders);
@@ -826,6 +839,29 @@ export class RequestProcessor {
       headers.Vary = 'Origin';
     }
     return headers;
+  }
+
+  /**
+   * The 503 for a handler slower than handlerTimeoutMs. It runs in a timer, outside the request's
+   * try/catch, so nothing thrown here may escape: an error response that cannot be written drops the
+   * connection instead.
+   */
+  protected answerHandlerTimeout(
+    res: ServerResponse,
+    route: string,
+    timeoutMs: number,
+    backgroundHeaders?: Record<string, string>,
+  ) {
+    try {
+      this.logError(new Error(`Handler of ${route} did not answer within ${timeoutMs} ms`), 503);
+      if (!res.headersSent) {
+        // the handler may still be running: nothing more is read from this connection
+        res.setHeader('Connection', 'close');
+      }
+      this.respondError(res, { statusCode: 503, message: 'Service Unavailable' }, backgroundHeaders);
+    } catch {
+      res.destroy();
+    }
   }
 
   /**
