@@ -1,7 +1,11 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { AladoConfigurationError, AladoServer, defineResponse, get, initializeApplication } from '../../src';
-import { resolveSwaggerUiFile, swaggerIndexHtml } from '../../src/request-processor/request-processor';
+import {
+  resolveSwaggerUiFile,
+  swaggerIndexHtml,
+  swaggerPageTitle,
+} from '../../src/request-processor/request-processor';
 import { baseOptions, close, listen, send } from '../helpers/http';
 
 const appId = 'swagger-serving';
@@ -153,5 +157,50 @@ describe('Swagger UI serving', () => {
       swaggerIndexHtml('<html><head><title>x</title></head></html>', '/'),
       /<head>\n {4}<base href="\/" \/>/,
     );
+  });
+
+  it('titles the docs page "Alado | <info.title>" instead of "Swagger UI"', async () => {
+    const r = await send(port, { path: '/docs' });
+    assert.match(r.text, /<title>Alado \| Docs<\/title>/);
+    assert.doesNotMatch(r.text, /Swagger UI<\/title>/);
+    assert.equal((r.text.match(/<title>/g) || []).length, 1);
+  });
+
+  it('escapes the API title in the page title and falls back to "Alado" without one', () => {
+    assert.equal(swaggerPageTitle('  Billing API  '), 'Alado | Billing API');
+    assert.equal(swaggerPageTitle(''), 'Alado');
+    assert.equal(swaggerPageTitle('   '), 'Alado');
+    assert.equal(swaggerPageTitle(undefined), 'Alado');
+    assert.equal(swaggerPageTitle(42), 'Alado');
+    assert.match(
+      swaggerIndexHtml(
+        '<html><head><title>Swagger UI</title></head></html>',
+        '/docs',
+        swaggerPageTitle('</title><script>x</script>'),
+      ),
+      /<title>Alado \| &lt;\/title&gt;&lt;script&gt;x&lt;\/script&gt;<\/title>/,
+    );
+    assert.match(
+      swaggerIndexHtml('<html><head></head></html>', '/'),
+      /<head>\n {4}<base href="\/" \/>\n {4}<title>Alado<\/title>/,
+    );
+  });
+});
+
+describe('Swagger UI page title without an API title', () => {
+  it('is "Alado" when info.title is empty', async () => {
+    const id = 'swagger-serving-no-info';
+    const server = initializeApplication({
+      serverOptions: baseOptions(id, {
+        openApiDoc: { enable: true, route: '/api-docs', info: { title: '', version: '1.0.0', description: '' } },
+      }),
+      controllers: [],
+    });
+    const p = await listen(server);
+    try {
+      assert.match((await send(p, { path: '/api-docs' })).text, /<title>Alado<\/title>/);
+    } finally {
+      await close(server);
+    }
   });
 });
