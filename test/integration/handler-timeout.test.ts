@@ -1,7 +1,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { AladoServer } from '../../src';
-import { baseOptions, close, listen, send } from '../helpers/http';
+import { baseOptions, close, listen, send, sendJson } from '../helpers/http';
 
 describe('handlerTimeoutMs', () => {
   let app: AladoServer;
@@ -77,5 +77,75 @@ describe('handlerTimeoutMs', () => {
       /handlerTimeoutMs/,
     );
     new AladoServer(baseOptions('handler-timeout-off', { handlerTimeoutMs: 0 }));
+  });
+
+  it('answers handlers that settle in time, async or not, with the shared timer running', async () => {
+    for (let i = 0; i < 3; i++) {
+      assert.equal((await send(port, { path: '/fast' })).status, 200);
+      assert.equal((await send(port, { path: '/sync' })).status, 204);
+    }
+  });
+});
+
+describe('handlerTimeoutMs: 0 and bodyIdleTimeoutMs: 0', () => {
+  it('answer async and sync handlers and read bodies as usual', async () => {
+    const app = new AladoServer(baseOptions('handler-timeout-zero', { handlerTimeoutMs: 0, bodyIdleTimeoutMs: 0 }));
+    const context = (body = {}) =>
+      ({
+        title: 't',
+        options: { allowUnknownFields: true },
+        request: { body },
+        response: { statusCode: 200, body: {} },
+      }) as any;
+    app.get('/async', context(), async () => ({ statusCode: 200, body: { async: true } }));
+    app.get('/sync', context(), () => ({ statusCode: 200, body: { sync: true } }));
+    app.post('/echo', context(), async (req: any) => ({ statusCode: 200, body: req.body }));
+    const port = await listen(app);
+    try {
+      const a = await send(port, { path: '/async' });
+      assert.equal(a.status, 200);
+      assert.deepEqual(a.json(), { async: true });
+      assert.deepEqual((await send(port, { path: '/sync' })).json(), { sync: true });
+      const echo = await sendJson(port, 'POST', '/echo', { name: 'bob' });
+      assert.equal(echo.status, 200);
+      assert.deepEqual(echo.json(), { name: 'bob' });
+    } finally {
+      await close(app);
+    }
+  });
+});
+
+describe('timeouts without a timer per request', () => {
+  it('starts no setTimeout per request, with handlerTimeoutMs and bodyIdleTimeoutMs on', async () => {
+    const app = new AladoServer(
+      baseOptions('handler-timeout-no-timers', { handlerTimeoutMs: 60_000, bodyIdleTimeoutMs: 30_000 }),
+    );
+    const context = {
+      title: 't',
+      options: { allowUnknownFields: true },
+      request: {},
+      response: { statusCode: 200, body: {} },
+    } as any;
+    app.get('/json', context, async () => ({ statusCode: 200, body: { hello: 'world' } }));
+    app.post('/echo', context, async (req: any) => ({ statusCode: 200, body: req.body }));
+    const port = await listen(app);
+    // warm up, then count: setTimeout and clearTimeout on every request cost up to 20% of a small route
+    await send(port, { path: '/json' });
+    const original = globalThis.setTimeout;
+    let calls = 0;
+    globalThis.setTimeout = ((...args: Parameters<typeof setTimeout>) => {
+      calls++;
+      return original(...args);
+    }) as typeof setTimeout;
+    try {
+      for (let i = 0; i < 25; i++) {
+        assert.equal((await send(port, { path: '/json' })).status, 200);
+        assert.equal((await sendJson(port, 'POST', '/echo', { i })).status, 200);
+      }
+    } finally {
+      globalThis.setTimeout = original;
+      await close(app);
+    }
+    assert.equal(calls, 0);
   });
 });
