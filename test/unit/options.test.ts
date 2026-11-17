@@ -205,6 +205,45 @@ describe('validateAladoOptions', () => {
     });
   }
 
+  it('names openApiDoc in its errors', () => {
+    assert.throws(
+      () => validateAladoOptions({ ...valid(), openApiDoc: 'yes' }),
+      /^Error: AladoServerOptions\.openApiDoc should be an object$/,
+    );
+    assert.throws(
+      () => validateAladoOptions({ ...valid(), openApiDoc: {} }),
+      /AladoServerOptions\.openApiDoc\.enable should be a boolean/,
+    );
+    assert.throws(
+      () => validateAladoOptions({ ...valid(), openApiDoc: { enable: true, info: {} } }),
+      /AladoServerOptions\.openApiDoc\.route should be a string/,
+    );
+    assert.throws(
+      () => validateAladoOptions({ ...valid(), openApiDoc: { enable: true, route: '/docs' } }),
+      /AladoServerOptions\.openApiDoc\.info should be an object/,
+    );
+  });
+
+  for (const info of [
+    null,
+    [],
+    ['My API'],
+    'My API',
+  ]) {
+    it(`rejects openApiDoc.info ${JSON.stringify(info)}`, () => {
+      assert.throws(
+        () => validateAladoOptions({ ...valid(), openApiDoc: { enable: true, route: '/docs', info } }),
+        /AladoServerOptions\.openApiDoc\.info should be an object/,
+      );
+    });
+  }
+
+  it('accepts openApiDoc.route "" (the docs at the root, as "/")', () => {
+    assert.doesNotThrow(() =>
+      validateAladoOptions({ ...valid(), openApiDoc: { enable: true, route: '', info: { title: 'x', version: '1' } } }),
+    );
+  });
+
   it('validates logger, verbose, maxBodySizeBytes', () => {
     assert.throws(() => validateAladoOptions({ ...valid(), logger: {} }), /logger\.log/);
     assert.throws(() => validateAladoOptions({ ...valid(), verbose: 'yes' }), /verbose/);
