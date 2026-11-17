@@ -7,8 +7,10 @@ function validatePort(port: number) {
   if (typeof port !== 'number') {
     throw new Error('AladoServerOptions.port should be a number');
   }
-  if (port < 0 || port > 65535 || port - Math.ceil(port)) {
-    throw new Error('AladoServerOptions.port should be a positive integer less than 65536');
+  // Number.isInteger: NaN passes every comparison above (NaN - NaN is NaN, falsy), and start() then
+  // threw from listen() instead of handing the error to its callback
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error('AladoServerOptions.port should be a whole number from 0 to 65535');
   }
 }
 
