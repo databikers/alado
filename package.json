@@ -17,7 +17,7 @@
   "author": "Pavlo Lazunko & Data Bikers Limited",
   "license": "MIT",
   "scripts": {
-    "build": "rm -rf dist && tsc && tsc-alias && eslint src",
+    "build": "rm -rf dist && tsc && tsc-alias && node -e \"require('node:fs').chmodSync('dist/cli/bin.js', 0o755)\" && eslint src",
     "eslint": "eslint src --ext .ts",
     "test": "npm run test:build && node --test \".test-dist/test/**/*.test.js\"",
     "check-format": "prettier . --check",
