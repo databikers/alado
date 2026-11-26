@@ -24,7 +24,7 @@
     "test:coverage": "npm run test:build && node --test --experimental-test-coverage --test-coverage-include=\".test-dist/src/**\" \".test-dist/test/**/*.test.js\""
   },
   "dependencies": {
-    "swagger-ui-dist": "5.35.0"
+    "swagger-ui-dist": "5.36.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
