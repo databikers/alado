@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 
 import { dtoSource } from './dto-template';
@@ -112,16 +112,44 @@ function finish(plan: FilePlan, options: CommandOptions, root: string): void {
   }
 }
 
-/** alado init <path>: a new project with its modules, auth strategies and access controls. */
+// what `npm init` and `npm install alado` leave in a folder: alado init may run there
+const npmEntries: Set<string> = new Set([
+  'package.json',
+  'package-lock.json',
+  'node_modules',
+  '.git',
+]);
+
+/**
+ * alado init [path]: a new project with its modules, auth strategies and access controls, in `path`
+ * or the current folder. The folder is new, empty, or has only what `npm install alado` writes:
+ * its package.json is kept and completed.
+ */
 export function init(path: string | undefined, options: CommandOptions): void {
-  if (!path) {
-    throw new Error('alado init needs the folder of the project: alado init <path>');
+  const root: string = resolve(options.cwd, path ?? '.');
+  const entries: string[] = existsSync(root) ? readdirSync(root) : [];
+  const others: string[] = entries.filter((entry: string) => !npmEntries.has(entry));
+  if (others.length) {
+    throw new Error(
+      `${root} has files already (${others.slice(0, 5).join(', ')}${others.length > 5 ? ', ...' : ''}): ` +
+        'alado init creates a project in a new or empty folder, or one with only package.json and node_modules',
+    );
   }
-  const root: string = resolve(options.cwd, path);
-  if (existsSync(root) && readdirSync(root).length) {
-    throw new Error(`${root} is not empty: alado init creates a project in a new or empty folder`);
+  let existing: Record<string, any> | undefined;
+  if (entries.includes('package.json')) {
+    try {
+      existing = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+    } catch {
+      throw new Error(`${join(root, 'package.json')} is not valid JSON: nothing was written`);
+    }
+    if (existing?.type === 'module') {
+      throw new Error(
+        `${join(root, 'package.json')} has "type": "module"; an Alado project is compiled to CommonJS: ` +
+          'remove it (or set "commonjs") and run alado init again',
+      );
+    }
   }
-  const name: string = kebabCase(basename(root));
+  const name: string = kebabCase(existing?.name ? String(existing.name).replace(/^@[^/]+\//, '') : basename(root));
   const outer: string | undefined = existsSync(root) ? gitRoot(root) : undefined;
   if (outer && options.repo) {
     throw new Error(`${root} is inside the git repository ${outer}: --repo cannot add a remote there`);
@@ -132,7 +160,18 @@ export function init(path: string | undefined, options: CommandOptions): void {
   const id: IdType = idType(options.id);
 
   const plan: FilePlan = new FilePlan(root);
-  plan.add('package.json', packageJson(name, projectVersions(), options.repo));
+  const pkg = packageJson(
+    name,
+    projectVersions(),
+    options.repo,
+    existing,
+    Boolean(existing?.main) && existsSync(join(root, String(existing?.main))),
+  );
+  if (existing) {
+    plan.replace('package.json', pkg.content);
+  } else {
+    plan.add('package.json', pkg.content);
+  }
   plan.add('tsconfig.json', tsconfigJson);
   // .mjs: the config is an ES module in a CommonJS project, as Node would otherwise warn on every run
   plan.add('eslint.config.mjs', eslintConfig);
@@ -161,6 +200,9 @@ export function init(path: string | undefined, options: CommandOptions): void {
   plan.add('src/modules/index.ts', modulesIndexSource(modules));
 
   options.output.log(`Creating ${name} in ${root}`);
+  for (const field of pkg.kept) {
+    options.output.log(`  kept ${field} of package.json: the generated project expects ${field} as alado writes it`);
+  }
   if (options.dryRun) {
     plan.describe(options.output);
     options.output.log(
@@ -198,7 +240,9 @@ export function init(path: string | undefined, options: CommandOptions): void {
   );
   options.output.log('');
   options.output.log('The files are staged, not committed. Next:');
-  options.output.log(`  cd ${relative(options.cwd, root) || '.'}`);
+  if (relative(options.cwd, root)) {
+    options.output.log(`  cd ${relative(options.cwd, root)}`);
+  }
   if (!installed) {
     options.output.log('  npm install');
   }

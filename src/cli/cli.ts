@@ -4,7 +4,7 @@ import { CommandOptions, createAccessControl, createAuth, createDto, createModul
 import { Output, projectVersions } from './workspace';
 
 export const usage: string = `Usage:
-  alado init <path> [--repo=<url>] [--modules=user,session] [--authentications=bearer]
+  alado init [path] [--repo=<url>] [--modules=user,session] [--authentications=bearer]
                     [--access-controls=basic,admin] [--id=uuid|objectId|integer|string] [--no-install]
   alado create module <module> [--id=uuid|objectId|integer|string]
   alado create dto <name> <module> [--properties=name!,email!,age:integer,role:enum:admin/user]
@@ -16,8 +16,9 @@ Options:
   --help      this help
   --version   the alado version
 
-init writes a new project (package.json, tsconfig.json, eslint, prettier, husky, src/), runs git init
-(with origin <url> for --repo) and npm install. create commands work in the project of the current
+init writes a new project (package.json, tsconfig.json, eslint, prettier, husky, src/) in <path> or
+the current folder, runs git init (with origin <url> for --repo) and npm install. The folder is new,
+empty, or has only what npm install alado wrote: npm i alado && npx alado init. create commands work in the project of the current
 folder and need a clean git work tree. Files are staged, never committed.
 
 Property types: string number integer boolean email uuid objectId url date timestamp enum:a/b

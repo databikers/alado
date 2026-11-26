@@ -29,28 +29,90 @@ export const toolPackages: string[] = [
   'typescript-eslint',
 ];
 
-export function packageJson(name: string, versions: ProjectVersions, repo?: string): string {
-  const pkg: Record<string, unknown> = {
-    name: kebabCase(name),
-    version: '1.0.0',
-    private: true,
-    main: 'dist/main.js',
-    scripts: {
-      build: 'rm -rf dist && tsc && tsc-alias && eslint src',
-      start: 'node dist/main.js',
-      eslint: 'eslint src',
-      'check-format': 'prettier . --check',
-      format: 'prettier . --write',
-      prepare: 'husky',
-    },
-    dependencies: { alado: `^${versions.alado}` },
-    devDependencies: versions.devDependencies,
-    engines: { node: '>=22.0.0' },
-  };
-  if (repo) {
-    pkg.repository = { type: 'git', url: repo };
+const scripts: Record<string, string> = {
+  build: 'rm -rf dist && tsc && tsc-alias && eslint src',
+  start: 'node dist/main.js',
+  eslint: 'eslint src',
+  'check-format': 'prettier . --check',
+  format: 'prettier . --write',
+  prepare: 'husky',
+};
+
+/**
+ * The package.json of a project: a new one, or `existing` (the one `npm init` / `npm install alado`
+ * wrote) with what the project needs added. What is there already is kept: the installed alado
+ * version, other dependencies, scripts of the same name (listed in `kept`). `main` is set unless it
+ * names a file that exists.
+ */
+export function packageJson(
+  name: string,
+  versions: ProjectVersions,
+  repo: string | undefined,
+  existing: Record<string, any> = {},
+  mainExists: boolean = false,
+): { content: string; kept: string[] } {
+  const kept: string[] = [];
+  const pkg: Record<string, any> = { ...existing };
+  pkg.name ??= kebabCase(name);
+  pkg.version ??= '1.0.0';
+  if (!existing.name) {
+    pkg.private ??= true;
   }
-  return `${JSON.stringify(pkg, null, 2)}\n`;
+  if (!pkg.main || !mainExists) {
+    pkg.main = 'dist/main.js';
+  }
+  pkg.scripts = { ...(existing.scripts ?? {}) };
+  for (const [
+    script,
+    command,
+  ] of Object.entries(scripts)) {
+    if (pkg.scripts[script] !== undefined && pkg.scripts[script] !== command) {
+      kept.push(`scripts.${script}`);
+    } else {
+      pkg.scripts[script] = command;
+    }
+  }
+  pkg.dependencies = { ...(existing.dependencies ?? {}) };
+  pkg.dependencies.alado ??= `^${versions.alado}`;
+  pkg.devDependencies = { ...(existing.devDependencies ?? {}) };
+  for (const [
+    tool,
+    version,
+  ] of Object.entries(versions.devDependencies)) {
+    if (pkg.devDependencies[tool] === undefined) {
+      pkg.devDependencies[tool] = version;
+    }
+  }
+  pkg.engines ??= { node: '>=22.0.0' };
+  if (repo) {
+    pkg.repository ??= { type: 'git', url: repo };
+  }
+  // npm's order: name and version first, dependencies after the scripts; other fields stay in between
+  const order: string[] = [
+    'name',
+    'version',
+    'private',
+    'description',
+    'main',
+    'scripts',
+  ];
+  const tail: string[] = [
+    'dependencies',
+    'devDependencies',
+    'engines',
+    'repository',
+  ];
+  const ordered: Record<string, any> = {};
+  for (const key of [
+    ...order,
+    ...Object.keys(pkg).filter((key: string) => !order.includes(key) && !tail.includes(key)),
+    ...tail,
+  ]) {
+    if (pkg[key] !== undefined) {
+      ordered[key] = pkg[key];
+    }
+  }
+  return { content: `${JSON.stringify(ordered, null, 2)}\n`, kept };
 }
 
 export const tsconfigJson: string = `{
