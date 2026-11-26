@@ -1,6 +1,6 @@
 {
   "name": "alado",
-  "version": "3.9.22",
+  "version": "3.10.2",
   "description": "Fast, lightweight, robust framework for HTTP applications written in Node.js",
   "keywords": [
     "HTTP",
@@ -11,6 +11,9 @@
   ],
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "bin": {
+    "alado": "dist/cli/bin.js"
+  },
   "author": "Pavlo Lazunko & Data Bikers Limited",
   "license": "MIT",
   "scripts": {

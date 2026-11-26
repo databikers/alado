@@ -21,6 +21,7 @@ export {
   AladoServerOptions,
   ContextOptions,
   CorsOptions,
+  InitializeApplicationOptions,
   CorsOriginList,
   OpenApiDoc,
   ParsingOptions,
