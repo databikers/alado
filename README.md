@@ -860,6 +860,8 @@ export class CredentialsDto {
 
 Adds OpenAPI/Swagger metadata to a property.
 
+A field without it is still documented, with an empty schema (any value). On a body property, `description` and `example` are documented with its schema.
+
 ```ts
 import { documentProperty } from 'alado';
 
