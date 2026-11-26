@@ -1,4 +1,5 @@
 import { NumericInputType, numericInput } from './numeric-input';
+import { requiredInput } from './required-input';
 
 type ValidatorFn = (input: any, root?: any) => boolean | Promise<boolean>;
 type SyncValidatorFn = (input: any, root?: any) => boolean;
@@ -70,6 +71,14 @@ const isNumeric = (v: unknown): v is number | bigint =>
 function markNumericInput<T extends object>(fn: T, type: NumericInputType | undefined): T {
   if (type) {
     Object.defineProperty(fn, numericInput, { value: type });
+  }
+  return fn;
+}
+
+// lets the request validation refuse a request without the field (see required-input.ts)
+function markRequired<T extends object>(fn: T, required: boolean): T {
+  if (required) {
+    Object.defineProperty(fn, requiredInput, { value: true });
   }
   return fn;
 }
@@ -344,7 +353,7 @@ class Validator {
     };
     const built = async (input: any, root?: any): Promise<boolean> => run(input, root);
     Object.defineProperty(built, direct, { value: run });
-    return markNumericInput(built, this.numericType);
+    return markRequired(markNumericInput(built, this.numericType), required);
   }
 
   // Same semantics as build(), but returns a plain boolean. Throws if any rule
@@ -357,7 +366,7 @@ class Validator {
       throw new Error(ASYNC_RULE_ERROR);
     }
     const nullable = this._nullable;
-    return markNumericInput((input: any, root?: any): boolean => {
+    const built: SyncValidatorFn = (input: any, root?: any): boolean => {
       const settled: boolean | undefined = emptyInput(input, required, nullable);
       if (settled !== undefined) {
         return settled;
@@ -374,7 +383,8 @@ class Validator {
         }
       }
       return true;
-    }, this.numericType);
+    };
+    return markRequired(markNumericInput(built, this.numericType), required);
   }
 }
 

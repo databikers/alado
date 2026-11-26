@@ -10,6 +10,7 @@ import {
   corsStaticHeaders,
   isOpenApiPath,
   normalizeHeaderNames,
+  normalizeRequiredFields,
   validateContext,
   safeLog,
 } from '@helper';
@@ -283,6 +284,9 @@ export class Router {
       pathData[variable] = i + 1;
       openApiRoute = openApiRoute.replace(`:${variable}`, `{${variable}}`);
     });
+
+    // before the OpenAPI doc is built, so it lists such a field as required too
+    normalizeRequiredFields(context);
 
     if (this.options.openApiDoc?.enable && !context?.options?.isHidden) {
       openApiDocFactory(openApiMethod, openApiRoute, context, this.openApiDocObject);
