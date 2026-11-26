@@ -107,10 +107,71 @@ describe('alado CLI', () => {
     assert.ok(staged(offline).includes('package.json'));
   });
 
-  it('init refuses a folder that is not empty', () => {
+  it('init refuses a folder with files of its own', () => {
     const { code, out } = cli(dir, 'init', 'shop', '--no-install');
     assert.equal(code, 1);
-    assert.match(out, /is not empty/);
+    assert.match(
+      out,
+      /has files already \(\.editorconfig, .*\): alado init creates a project in a new or empty folder/,
+    );
+  });
+
+  it('init without a path works in the current folder, after npm init and npm install alado', () => {
+    const here: string = join(dir, 'here');
+    mkdirSync(join(here, 'node_modules', 'alado'), { recursive: true });
+    writeFileSync(
+      join(here, 'package.json'),
+      JSON.stringify({
+        name: 'here',
+        version: '0.1.0',
+        main: 'index.js',
+        scripts: { test: 'node --test', start: 'node server.js' },
+        dependencies: { alado: '^3.10.0', pg: '^8.0.0' },
+      }),
+    );
+    writeFileSync(join(here, 'package-lock.json'), '{}');
+    const { code, out } = cli(here, 'init', '--modules=user', '--no-install');
+    assert.equal(code, 0, out);
+    assert.match(out, /update package\.json/);
+    assert.match(out, /kept scripts\.start of package\.json/);
+    assert.doesNotMatch(out, /\n {2}cd /);
+    const pkg = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8'));
+    assert.deepEqual(Object.keys(pkg), [
+      'name',
+      'version',
+      'main',
+      'scripts',
+      'dependencies',
+      'devDependencies',
+      'engines',
+    ]);
+    assert.equal(pkg.name, 'here');
+    assert.equal(pkg.version, '0.1.0');
+    assert.equal(pkg.private, undefined);
+    assert.equal(pkg.main, 'dist/main.js');
+    assert.deepEqual(pkg.dependencies, { alado: '^3.10.0', pg: '^8.0.0' });
+    assert.equal(pkg.scripts.test, 'node --test');
+    assert.equal(pkg.scripts.start, 'node server.js');
+    assert.equal(pkg.scripts.build, 'rm -rf dist && tsc && tsc-alias && eslint src');
+    assert.ok(pkg.devDependencies.typescript);
+    assert.ok(existsSync(join(here, 'src/modules/user/user.controller.ts')));
+    assert.ok(staged(here).includes('package.json'));
+    assert.ok(staged(here).includes('package-lock.json'));
+    assert.ok(!staged(here).some((file: string) => file.startsWith('node_modules')));
+  });
+
+  it('init refuses a package.json that is an ES module or not JSON', () => {
+    const esm: string = join(dir, 'esm');
+    mkdirSync(esm);
+    writeFileSync(join(esm, 'package.json'), JSON.stringify({ name: 'esm', type: 'module' }));
+    let result = cli(esm, 'init', '--no-install');
+    assert.equal(result.code, 1);
+    assert.match(result.out, /"type": "module"/);
+    writeFileSync(join(esm, 'package.json'), '{');
+    result = cli(esm, 'init', '--no-install');
+    assert.equal(result.code, 1);
+    assert.match(result.out, /not valid JSON/);
+    assert.equal(existsSync(join(esm, 'src')), false);
   });
 
   it('create module adds the module and registers its controller', () => {
