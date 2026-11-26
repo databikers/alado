@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { validate } from '../../src';
+import { isRequiredValidator } from '../../src/helpers/validate/built-in/required-input';
 
 describe('validate: type entry points', () => {
   it('string() accepts strings only', async () => {
@@ -756,5 +757,18 @@ describe('number() and values that are not finite', () => {
     }
     assert.equal(validate.number().buildSync()(Number.MAX_VALUE), true);
     assert.equal(validate.number().buildSync()(-0.5), true);
+  });
+});
+
+describe('validate: required marker', () => {
+  it('is carried by validators built with .required() only', () => {
+    assert.equal(isRequiredValidator(validate.string().required().build()), true);
+    assert.equal(isRequiredValidator(validate.string().required().buildSync()), true);
+    assert.equal(isRequiredValidator(validate.string().build()), false);
+    assert.equal(isRequiredValidator(validate.string().required().optional().build()), false);
+    assert.equal(
+      isRequiredValidator(() => true),
+      false,
+    );
   });
 });
