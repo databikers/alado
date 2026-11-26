@@ -489,6 +489,7 @@ class CredentialsDto {
 - returning `false` → framework returns the configured `error` automatically
 - `handler` is called with `this` bound to the full `Request` object — you can access `this.auth`, `this.query`, etc.
 - **do not use arrow functions** if you need access to `this`
+- `required: true` refuses a request without the field. A validator built with `.required()` does the same, so `validate.string().email().required().build()` needs no `required: true` next to it (before 3.9.20 such a field was optional: a validator runs only on a value that is present)
 
 ---
 
