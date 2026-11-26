@@ -316,7 +316,12 @@ describe('OpenAPI', () => {
 
   it('documents a JSON request body', () => {
     const body = spec.paths['/widgets'].post.requestBody.content['application/json'].schema;
-    assert.deepEqual(body.properties.name, { type: 'string', minLength: 1 });
+    assert.deepEqual(body.properties.name, {
+      type: 'string',
+      minLength: 1,
+      description: 'Widget name',
+      example: 'gear',
+    });
   });
 
   it('documents uploads as multipart/form-data binary fields', () => {
