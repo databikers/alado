@@ -133,6 +133,28 @@ function securityScheme(openApiDocObject: any, inputProperty: string): string | 
   return name;
 }
 
+/**
+ * The schema of a declared field: the one given with @documentProperty, or `{}` (any value) when
+ * the field has none. OpenAPI requires a schema on every parameter, and a body property without one
+ * used to be left out of the document.
+ */
+function fieldSchema(definition: any): any {
+  return { ...(definition?.openApiDoc?.schema || {}) };
+}
+
+// a body property: its schema with the documented description and example, which have no other place
+function propertySchema(definition: any): any {
+  const schema: any = fieldSchema(definition);
+  const doc: any = definition?.openApiDoc;
+  if (doc?.description !== undefined) {
+    schema.description = doc.description;
+  }
+  if (doc?.example !== undefined) {
+    schema.example = doc.example;
+  }
+  return schema;
+}
+
 export function openApiDocFactory(
   openApiMethod: string,
   openApiRoute: string,
@@ -189,7 +211,7 @@ export function openApiDocFactory(
         in: 'header',
         name: header,
         required: headers[header].validation.required || false,
-        schema: headers[header].openApiDoc?.schema,
+        schema: fieldSchema(headers[header]),
         description: headers[header].openApiDoc?.description,
         example: headers[header].openApiDoc?.example,
       });
@@ -216,7 +238,7 @@ export function openApiDocFactory(
         in: 'query',
         name: param,
         required: query[param].validation?.required || false,
-        schema: query[param].openApiDoc?.schema,
+        schema: fieldSchema(query[param]),
         description: query[param].openApiDoc?.description,
         example: query[param].openApiDoc?.example,
       });
@@ -241,7 +263,7 @@ export function openApiDocFactory(
     }
     if (body) {
       for (const prop in body) {
-        uploadObject.content['multipart/form-data'].schema.properties[prop] = body[prop].openApiDoc?.schema;
+        uploadObject.content['multipart/form-data'].schema.properties[prop] = propertySchema(body[prop]);
       }
     }
     const required: string[] = [
@@ -268,7 +290,7 @@ export function openApiDocFactory(
       },
     };
     for (const prop in body) {
-      bodyObject.content[contentType].schema.properties[prop] = body[prop]?.openApiDoc?.schema;
+      bodyObject.content[contentType].schema.properties[prop] = propertySchema(body[prop]);
     }
     const required: string[] = Object.keys(body).filter((name: string) => body[name]?.validation?.required);
     if (required.length) {
