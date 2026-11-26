@@ -860,7 +860,24 @@ export class CredentialsDto {
 
 Adds OpenAPI/Swagger metadata to a property.
 
-A field without it is still documented, with an empty schema (any value). On a body property, `description` and `example` are documented with its schema.
+A field's schema comes from its validator: a validator built with `validate` describes its rules, so `validate.string().email().required().build()` is documented as `{ type: 'string', format: 'email' }` and listed as required, with no `@documentProperty`. `@documentProperty` adds `description` and `example`, and its `schema` (optional since 3.9.22) puts its keys on top of the derived ones. Rules that cannot be described (`custom()`, `when()`, `match()`, `trim()`, a `regex()` with the `i`, `m` or `s` flag) add nothing; a handler that is not built with `validate` gives an empty schema (any value), and a path parameter `{ type: 'string' }`.
+
+| Validator rule                                       | OpenAPI                                                                           |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `string()`, `boolean()`, `array()`, `object()`       | `type`                                                                            |
+| `number()` / `integer()`, `bigint()`                 | `type: 'number'` / `'integer'`                                                    |
+| `min(n)`, `max(n)`, `length(n)`                      | `minLength` / `maxLength` on a string, `minimum` / `maximum` on a number          |
+| `positive()`, `negative()`                           | `minimum: 0` / `maximum: 0` with `exclusiveMinimum` / `exclusiveMaximum: true`    |
+| `email()`, `uuid()`, `url()`                         | `format: 'email'` / `'uuid'` / `'uri'`                                            |
+| `regex(p)`, `objectId()`                             | `pattern` (further patterns in `allOf`)                                           |
+| `enum(...)`                                          | `enum` (with `null` when `nullable()`)                                            |
+| `nullable()`                                         | `nullable: true`                                                                  |
+| `items(v)`, `minItems(n)`, `maxItems(n)`, `unique()` | `items` (from `v`), `minItems`, `maxItems`, `uniqueItems`                         |
+| `shape(s)`                                           | `properties`, `required`, `additionalProperties: false` unless `allowUnknownKeys` |
+| `minKeys(n)`, `maxKeys(n)`                           | `minProperties`, `maxProperties`                                                  |
+| `or(...keys)`, `xor(...keys)`                        | `anyOf` / `oneOf` of `required` groups, in `allOf`                                |
+
+On a body property, `description` and `example` are documented with its schema.
 
 ```ts
 import { documentProperty } from 'alado';
@@ -1339,7 +1356,7 @@ Documentation is built from:
 
 - `@get`, `@post`, etc. → endpoint paths and methods
 - `tags`, `title`, `description` in decorator options → grouping and descriptions
-- `@defineRequest` + DTO `@documentProperty` → request schema
+- `@defineRequest` + DTO `@validateProperty` (its `validate` chain) and `@documentProperty` → request schema
 - `@defineResponse` → response schema
 - `isHidden: true` → excludes endpoint from docs
 
