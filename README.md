@@ -11,6 +11,7 @@
 
 - [Why Alado](#why-alado)
 - [Installation](#installation)
+- [CLI](#cli)
 - [Quick Start](#quick-start)
 - [Project Structure](#project-structure)
 - [Application Setup](#application-setup)
@@ -68,6 +69,51 @@ npm install alado
 ```
 
 ---
+
+## CLI
+
+`npx alado` (3.10.0) creates a project and adds modules, DTOs, auth strategies and access controls to it.
+
+```bash
+npx alado init my-api --repo=git@github.com:me/my-api.git \
+  --modules=user,session --authentications=bearer --access-controls=basic,admin
+npx alado create module order --id=objectId
+npx alado create dto CreateUser user --properties=name!,email!,age:integer,role:enum:admin/user,createdAt
+npx alado create auth api-key
+npx alado create access-control owner
+```
+
+| Command                        | Writes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `init <path>`                  | A new project in a new or empty folder: `package.json` (alado and the TypeScript, ESLint, Prettier and husky versions alado itself uses), `tsconfig.json` (`experimentalDecorators`, `@/*` alias), `eslint.config.mjs`, `.prettierrc`, `.editorconfig`, `.gitignore`, a husky pre-commit hook that formats staged files, and `src/` laid out as in [Project Structure](#project-structure). Then `git init` (with `origin` for `--repo`) and `npm install` (`--no-install` to skip); when the install fails, the project is still written and staged and `init` exits with `1` |
+| `create module <module>`       | `src/modules/<module>/` with its controller and `dto/<module>-id.dto.ts`; `src/modules/index.ts` lists every module's controller and is rewritten each time, so `main.ts` never changes                                                                                                                                                                                                                                                                                                                                                                                        |
+| `create dto <name> <module>`   | `src/modules/<module>/dto/<name>.dto.ts`, added to `dto/index.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `create auth <name>`           | `src/auth/<name>.auth.ts`, a `RequestAuthentication` (`headers.x-api-key` for `api-key`, `headers.authorization` otherwise)                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `create access-control <name>` | `src/access-control/<name>.access-control.ts`, an `AccessControlConfig` on `auth.user`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+
+`--modules`, `--authentications` and `--access-controls` of `init` run the same generators. `--dry-run` lists the files a command would write and writes nothing.
+
+> **The CLI stages what it writes and commits nothing.** `create` commands refuse a work tree with uncommitted changes, so that what is staged afterwards is the command's own work: commit or stash your changes (`git stash push --include-untracked`), run the command again, review the staged files, commit, then `git stash pop`. A file that exists is never overwritten (only the `index.ts` files the CLI writes from a folder are).
+
+What is generated does nothing until you implement it:
+
+- A module's controller has `GET /<module>`, `GET /<module>/:id`, `QUERY /<module>/:id`, `POST /<module>`, `PUT /<module>/:id`, `PATCH /<module>/:id` and `DELETE /<module>/:id`; each answers `501 Not implemented`. The `:id` routes take the module's id DTO (`--id=uuid`, the default, `objectId`, `integer` or `string`). Add a body DTO to `@defineRequest` of the routes that read one.
+- An auth strategy's handler returns `undefined`, so every request gets its `401`; an access control's handler returns `false`, so every request gets its `403`.
+
+DTO properties are `name`, `name:type`, with `!` for a required one (`email!`, `age:integer!`):
+
+| Type                               | Validator                                                                                                                                         | Initial value              |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| `string`                           | `validate.string()`                                                                                                                               | `''`                       |
+| `number`, `integer`                | `validate.number()`, `.integer()`                                                                                                                 | `0`                        |
+| `boolean`                          | `validate.boolean()`                                                                                                                              | `false`                    |
+| `email`, `uuid`, `objectId`, `url` | `validate.string().email()`, `.uuid()`, `.objectId()`, `.url()`                                                                                   | an example value           |
+| `date`                             | an ISO 8601 date-time string that exists (`2026-11-26T05:46:00.000Z`, as `toISOString()` and MongoDB write it), documented as `format: date-time` | `new Date().toISOString()` |
+| `timestamp`                        | `validate.number().integer().positive()` (milliseconds)                                                                                           | `Date.now()`               |
+| `enum:a/b`                         | `validate.string().enum('a', 'b')`                                                                                                                | the first value            |
+| `array:<type>`                     | `validate.array().items(...)`                                                                                                                     | `[]`                       |
+
+Without a type, the name gives one: `email` an email, `createdAt` / `birthDate` a date, `timestamp` a timestamp, `isActive` a boolean, `homepageUrl` a url, any other a string; the CLI prints the types it chose. The validators also give the OpenAPI schema of each property.
 
 ## Quick Start
 
