@@ -1,5 +1,6 @@
 import { NumericInputType, numericInput } from './numeric-input';
-import { requiredInput } from './required-input';
+import { isRequiredValidator, requiredInput } from './required-input';
+import { ValidatorSchema, schemaOfValidator, validatorSchema } from './validator-schema';
 
 type ValidatorFn = (input: any, root?: any) => boolean | Promise<boolean>;
 type SyncValidatorFn = (input: any, root?: any) => boolean;
@@ -83,6 +84,24 @@ function markRequired<T extends object>(fn: T, required: boolean): T {
   return fn;
 }
 
+type Bound = { value: number; exclusive: boolean };
+
+// the tighter of two lower bounds (an exclusive bound wins a tie)
+function lowerOf(a: Bound | undefined, b: Bound): Bound {
+  return !a || b.value > a.value || (b.value === a.value && b.exclusive) ? b : a;
+}
+
+// the tighter of two upper bounds (an exclusive bound wins a tie)
+function upperOf(a: Bound | undefined, b: Bound): Bound {
+  return !a || b.value < a.value || (b.value === a.value && b.exclusive) ? b : a;
+}
+
+const isPrimitive = (v: unknown): boolean =>
+  v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
+
+// flags that change what a pattern matches cannot be written in an OpenAPI pattern
+const isPortablePattern = (pattern: RegExp): boolean => /^[gyud]*$/.test(pattern.flags);
+
 /**
  * The outcome for a missing or empty input, or undefined to run the rules. Only a missing value
  * (undefined) is "not provided": an optional field may be left out, but a null or '' that is sent
@@ -107,6 +126,19 @@ class Validator {
   private _required = false;
   private _nullable = false;
   private numericType?: NumericInputType;
+  // what the rules say about a valid value, for the OpenAPI document (see validator-schema.ts)
+  private schema: ValidatorSchema = {};
+  private lower?: Bound;
+  private upper?: Bound;
+  private lengthMin?: number;
+  private lengthMax?: number;
+  private patterns: string[] = [];
+  private keyGroups: ValidatorSchema[] = [];
+
+  private describe(facts: ValidatorSchema): Validator {
+    Object.assign(this.schema, facts);
+    return this;
+  }
 
   private add(fn: ValidatorFn): Validator {
     this.rules.push(fn);
@@ -126,41 +158,54 @@ class Validator {
   // null is accepted as a value (and skips the other rules); without it null fails, optional or not
   nullable(): Validator {
     this._nullable = true;
+    this.schema.nullable = true;
     return this;
   }
 
   //  Type checks
 
   string(): Validator {
+    this.describe({ type: 'string' });
     return this.add((v) => typeof v === 'string');
   }
   number(): Validator {
     this.numericType = this.numericType || 'number';
+    if (this.schema.type !== 'integer') {
+      this.describe({ type: 'number' });
+    }
     return this.add((v) => typeof v === 'number' && Number.isFinite(v));
   }
   bigint(): Validator {
     this.numericType = this.numericType || 'bigint';
+    this.describe({ type: 'integer' });
     return this.add((v) => typeof v === 'bigint');
   }
   boolean(): Validator {
+    this.describe({ type: 'boolean' });
     return this.add((v) => typeof v === 'boolean');
   }
   array(): Validator {
+    this.describe({ type: 'array' });
     return this.add((v) => Array.isArray(v));
   }
   object(): Validator {
+    this.describe({ type: 'object' });
     return this.add((v) => typeof v === 'object' && v !== null && !Array.isArray(v));
   }
 
   //  String rules
 
   min(n: number): Validator {
+    this.lower = lowerOf(this.lower, { value: n, exclusive: false });
     return this.add((v) => (typeof v === 'string' ? v.length >= n : isNumeric(v) ? v >= n : false));
   }
   max(n: number): Validator {
+    this.upper = upperOf(this.upper, { value: n, exclusive: false });
     return this.add((v) => (typeof v === 'string' ? v.length <= n : isNumeric(v) ? v <= n : false));
   }
   length(n: number): Validator {
+    this.lengthMin = Math.max(this.lengthMin ?? n, n);
+    this.lengthMax = Math.min(this.lengthMax ?? n, n);
     return this.add((v) => typeof v === 'string' && v.length === n);
   }
   regex(pattern: RegExp): Validator {
@@ -169,13 +214,18 @@ class Validator {
     const stateless: RegExp = /[gy]/.test(pattern.flags)
       ? new RegExp(pattern.source, pattern.flags.replace(/[gy]/g, ''))
       : pattern;
+    if (isPortablePattern(pattern)) {
+      this.patterns.push(pattern.source);
+    }
     return this.add((v) => typeof v === 'string' && stateless.test(v));
   }
   email(): Validator {
+    this.describe({ format: 'email' });
     // capped at the RFC 5321 maximum length, so no input can make it expensive
     return this.add((v) => typeof v === 'string' && v.length <= 254 && emailRegExp.test(v));
   }
   uuid(): Validator {
+    this.describe({ format: 'uuid' });
     return this.regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
   }
   trim(): Validator {
@@ -191,6 +241,7 @@ class Validator {
       'wss',
     ],
   ): Validator {
+    this.describe({ format: 'uri' });
     const allowed: Set<string> = new Set(protocols.map((p) => `${p.replace(/:$/, '').toLowerCase()}:`));
     return this.add((v) => {
       if (typeof v !== 'string') {
@@ -204,24 +255,33 @@ class Validator {
     });
   }
   objectId(): Validator {
+    this.patterns.push('^[0-9a-fA-F]{24}$');
     return this.add((v) => typeof v === 'string' && /^[0-9a-f]{24}$/i.test(v));
   }
 
   //  Number rules
 
   integer(): Validator {
+    this.describe({ type: 'integer' });
     return this.add((v) => Number.isInteger(v) || typeof v === 'bigint');
   }
   positive(): Validator {
+    this.lower = lowerOf(this.lower, { value: 0, exclusive: true });
     return this.add((v) => isNumeric(v) && v > 0);
   }
   negative(): Validator {
+    this.upper = upperOf(this.upper, { value: 0, exclusive: true });
     return this.add((v) => isNumeric(v) && v < 0);
   }
 
   //  Generic rules
 
   enum<T>(...values: T[]): Validator {
+    // a value has to be in every list given; objects and functions cannot be listed in a schema
+    if (values.every(isPrimitive)) {
+      const known: unknown[] | undefined = this.schema.enum;
+      this.schema.enum = known ? known.filter((v: unknown) => values.includes(v as T)) : [...values];
+    }
     return this.add((v) => values.includes(v));
   }
   custom(fn: ValidatorFn): Validator {
@@ -238,6 +298,18 @@ class Validator {
    */
   shape(schema: Record<string, ValidatorFn>, options: { allowUnknownKeys?: boolean } = {}): Validator {
     const allowUnknownKeys: boolean = options.allowUnknownKeys === true;
+    const properties: ValidatorSchema = {};
+    for (const key of Object.keys(schema)) {
+      properties[key] = schemaOfValidator(schema[key]) ?? {};
+    }
+    const required: string[] = Object.keys(schema).filter((key: string) => isRequiredValidator(schema[key]));
+    this.describe({ type: this.schema.type ?? 'object', properties });
+    if (required.length) {
+      this.schema.required = required;
+    }
+    if (!allowUnknownKeys) {
+      this.schema.additionalProperties = false;
+    }
     return this.add((v) => {
       if (typeof v !== 'object' || v === null || Array.isArray(v)) {
         return false;
@@ -262,15 +334,18 @@ class Validator {
   }
 
   minKeys(n: number): Validator {
+    this.describe({ minProperties: n });
     return this.add((v) => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).length >= n);
   }
 
   maxKeys(n: number): Validator {
+    this.describe({ maxProperties: n });
     return this.add((v) => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).length <= n);
   }
 
   // At least one of the listed keys must be present and non-empty
   or(...keys: string[]): Validator {
+    this.keyGroups.push({ anyOf: keys.map((key: string) => ({ required: [key] })) });
     return this.add((v) => {
       if (typeof v !== 'object' || v === null || Array.isArray(v)) {
         return false;
@@ -281,6 +356,7 @@ class Validator {
 
   // Exactly one of the listed keys must be present and non-empty
   xor(...keys: string[]): Validator {
+    this.keyGroups.push({ oneOf: keys.map((key: string) => ({ required: [key] })) });
     return this.add((v) => {
       if (typeof v !== 'object' || v === null || Array.isArray(v)) {
         return false;
@@ -328,20 +404,85 @@ class Validator {
 
   items(fn: ValidatorFn): Validator {
     const item: ValidatorFn = directCall(fn);
+    this.describe({ type: this.schema.type ?? 'array', items: schemaOfValidator(fn) ?? {} });
     return this.add((v) => Array.isArray(v) && everyItem(v, item));
   }
 
   minItems(n: number): Validator {
+    this.describe({ minItems: n });
     return this.add((v) => Array.isArray(v) && v.length >= n);
   }
   maxItems(n: number): Validator {
+    this.describe({ maxItems: n });
     return this.add((v) => Array.isArray(v) && v.length <= n);
   }
   unique(): Validator {
+    this.describe({ uniqueItems: true });
     return this.add((v) => Array.isArray(v) && new Set(v).size === v.length);
   }
 
   //  Build
+
+  /**
+   * The OpenAPI 3.0 schema of the rules. min() and max() bound a string's length or a number,
+   * depending on the type, so they are resolved here, whatever order the chain was written in.
+   */
+  private builtSchema(): ValidatorSchema {
+    const schema: ValidatorSchema = structuredClone(this.schema);
+    const { type } = schema;
+    // OpenAPI 3.0.3: a nullable enum accepts null only when the list names it
+    if (schema.nullable && schema.enum && !schema.enum.includes(null)) {
+      schema.enum.push(null);
+    }
+    if (type === 'string') {
+      const min: number | undefined =
+        this.lower || this.lengthMin !== undefined ? Math.max(this.lower?.value ?? 0, this.lengthMin ?? 0) : undefined;
+      const max: number | undefined =
+        this.upper || this.lengthMax !== undefined
+          ? Math.min(this.upper?.value ?? Infinity, this.lengthMax ?? Infinity)
+          : undefined;
+      if (min !== undefined) {
+        schema.minLength = min;
+      }
+      if (max !== undefined) {
+        schema.maxLength = max;
+      }
+    } else if (type === 'number' || type === 'integer') {
+      if (this.lower) {
+        schema.minimum = this.lower.value;
+        if (this.lower.exclusive) {
+          schema.exclusiveMinimum = true;
+        }
+      }
+      if (this.upper) {
+        schema.maximum = this.upper.value;
+        if (this.upper.exclusive) {
+          schema.exclusiveMaximum = true;
+        }
+      }
+    }
+    // OpenAPI has one pattern per schema: the others go to allOf, as do the or() / xor() key groups
+    const [
+      pattern,
+      ...morePatterns
+    ] = this.patterns;
+    if (pattern !== undefined) {
+      schema.pattern = pattern;
+    }
+    const allOf: ValidatorSchema[] = [
+      ...morePatterns.map((p: string) => ({ pattern: p })),
+      ...this.keyGroups,
+    ];
+    if (allOf.length) {
+      schema.allOf = allOf;
+    }
+    return schema;
+  }
+
+  private markSchema<T extends object>(fn: T): T {
+    Object.defineProperty(fn, validatorSchema, { value: this.builtSchema() });
+    return fn;
+  }
 
   build(): (input: any, root?: any) => Promise<boolean> {
     const rules = [...this.rules];
@@ -353,7 +494,7 @@ class Validator {
     };
     const built = async (input: any, root?: any): Promise<boolean> => run(input, root);
     Object.defineProperty(built, direct, { value: run });
-    return markRequired(markNumericInput(built, this.numericType), required);
+    return this.markSchema(markRequired(markNumericInput(built, this.numericType), required));
   }
 
   // Same semantics as build(), but returns a plain boolean. Throws if any rule
@@ -384,7 +525,7 @@ class Validator {
       }
       return true;
     };
-    return markRequired(markNumericInput(built, this.numericType), required);
+    return this.markSchema(markRequired(markNumericInput(built, this.numericType), required));
   }
 }
 

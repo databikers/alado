@@ -33,7 +33,8 @@ export type PropertyDefinitionSchema = {
 };
 
 export type PropertyDocumentation = {
-  schema: PropertyDefinitionSchema;
+  // on top of the schema the field's validator describes
+  schema?: PropertyDefinitionSchema;
   description?: string;
   example?: any;
 };

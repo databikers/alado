@@ -291,10 +291,11 @@ export function validateContext(context: Context<any>, useApiDoc?: boolean) {
 }
 
 function validatePropertyDefinitionDoc(doc: PropertyDocumentation) {
-  if (!doc.schema) {
-    throw new Error(`propertyDefinition.openApiDoc.schema is required"`);
+  // optional: the field's validator describes the schema, these keys are put on top of it
+  if (doc.schema === undefined) {
+    return;
   }
-  if (typeof doc.schema !== 'object') {
+  if (!doc.schema || typeof doc.schema !== 'object') {
     throw new Error(`propertyDefinition.openApiDoc.schema should be an object"`);
   }
   // todo: move to const

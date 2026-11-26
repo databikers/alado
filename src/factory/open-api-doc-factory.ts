@@ -1,5 +1,5 @@
 import { Context, RequestAuthentication } from '@dto';
-import { authAlternatives, docObjectSetter } from '@helper';
+import { authAlternatives, docObjectSetter, schemaOfValidator } from '@helper';
 
 // media types whose body is described property by property (the media type without parameters)
 function isStructured(mediaType: string): boolean {
@@ -134,12 +134,15 @@ function securityScheme(openApiDocObject: any, inputProperty: string): string | 
 }
 
 /**
- * The schema of a declared field: the one given with @documentProperty, or `{}` (any value) when
- * the field has none. OpenAPI requires a schema on every parameter, and a body property without one
- * used to be left out of the document.
+ * The schema of a declared field: the one its validator describes, with the keys given in
+ * @documentProperty on top, or `{}` (any value) when neither says anything. OpenAPI requires a
+ * schema on every parameter.
  */
 function fieldSchema(definition: any): any {
-  return { ...(definition?.openApiDoc?.schema || {}) };
+  return {
+    ...(schemaOfValidator(definition?.validation?.handler) || {}),
+    ...(definition?.openApiDoc?.schema || {}),
+  };
 }
 
 // a body property: its schema with the documented description and example, which have no other place
@@ -223,11 +226,12 @@ export function openApiDocFactory(
     param,
   ] of openApiRoute.matchAll(/\{([^}]+)\}/g)) {
     const definition = path?.[param];
+    const schema: any = fieldSchema(definition);
     openApiDocObject.paths[openApiRoute][openApiMethod].parameters.push({
       in: 'path',
       name: param,
       required: true,
-      schema: definition?.openApiDoc?.schema || { type: 'string' },
+      schema: Object.keys(schema).length ? schema : { type: 'string' },
       description: definition?.openApiDoc?.description,
       example: definition?.openApiDoc?.example,
     });
