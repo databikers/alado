@@ -297,6 +297,7 @@ type HttpDecoratorOptions = {
   title?: string;
   description?: string;
   isHidden?: boolean | undefined;
+  disable?: boolean; // true: the route is not registered (3.11.0, see below)
   tags?: string[];
   rawBody?: boolean; // read the body without body/files fields (see below)
   maxBodySizeBytes?: number; // this route's body limit, instead of the server's (see below)
@@ -304,6 +305,12 @@ type HttpDecoratorOptions = {
 ```
 
 A route reads the request body only when it declares something that needs it: `body` or `files` fields, `body.*` / `rawBody` / `files.*` in `@withAuth` or `@accessControl`, `allowUnknownFields`, or `rawBody: true`. Otherwise the body is neither read nor parsed (`req.body` is `{}`, `req.rawBody` is unset): a webhook that checks a signature over `req.rawBody` without a body DTO needs `rawBody: true`. A body nobody reads (also on a 404 or 405) is left to Node to discard when it is within `maxBodySizeBytes`, so the connection is kept; a larger or chunked one closes the connection after the response instead of being read.
+
+`disable: true` switches a route off without removing its code: it is not registered at all, so it has no handler, no auth or access checks and no place in the OpenAPI document, and a request gets what an undeclared route gets (`404`, or `405` when another method is served on that path). Its path is free for another route. The decorators of the method are still checked as usual (one `@defineRequest`, the HTTP decorator above the others). Compare `isHidden: true`, which keeps the route working and only leaves it out of the docs.
+
+```ts
+@post('/users/import', { tags: ['User'], disable: process.env.IMPORT_ENABLED !== 'true' })
+```
 
 `maxBodySizeBytes` sets the body limit of one route, in place of the server's `maxBodySizeBytes` (`0` removes it). Raise it on the upload route alone rather than for the whole server: every other route keeps the small default, so a client cannot make a JSON endpoint buffer the size allowed for uploads. Multipart bodies are held in memory while they are parsed, so the memory an upload route can take is about its limit times the uploads running at once. A body nobody reads is still measured against the server's limit (see above).
 
@@ -1405,7 +1412,8 @@ Documentation is built from:
 - `tags`, `title`, `description` in decorator options → grouping and descriptions
 - `@defineRequest` + DTO `@validateProperty` (its `validate` chain) and `@documentProperty` → request schema
 - `@defineResponse` → response schema
-- `isHidden: true` → excludes endpoint from docs
+- `isHidden: true` → excludes endpoint from docs (the route still answers)
+- `disable: true` → the route does not exist: not in the docs, not served
 
 ---
 
