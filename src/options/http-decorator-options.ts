@@ -3,6 +3,9 @@ export type HttpDecoratorOptions = {
   title?: string;
   description?: string;
   isHidden?: boolean | undefined;
+  // true: the route is not registered at all (no handler, not in the OpenAPI document; a request gets
+  // 404 as for any unknown route). Switches an endpoint off without removing its code
+  disable?: boolean;
   tags?: string[];
   // read the request body although the route declares no body or files fields (a webhook that checks
   // a signature over request.rawBody). Without it, such a route never reads the body

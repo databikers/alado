@@ -15,6 +15,14 @@ function callHttpMethod(httpMethod: HttpMethod, path: string, options: HttpDecor
   const app: AladoServer = injector.injected.appMapping[appId];
   return function (instance: any, method: string) {
     const key: string = memberKey(instance, method);
+    if (options.disable === true) {
+      // the decorators below this one have run already and stay unused; the ones above it are
+      // still checked as for a registered route
+      if (app) {
+        markRegistered(key);
+      }
+      return;
+    }
     const fn = (app: AladoServer): void => {
       app[normalizedMethod as 'post' | 'query' | 'get' | 'put' | 'patch' | 'delete' | 'head'](
         path,
