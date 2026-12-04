@@ -461,6 +461,11 @@ export class RequestProcessor {
     if (res.req) {
       settleUnreadBody(res.req, res, this.options.maxBodySizeBytes as number);
     }
+    // the server is stopping: this is the last response on its connection. Kept alive, the connection
+    // would hold stop() back for keepAliveTimeout after every request that was still running
+    if (this.options.lifecycle?.stopping && !res.headersSent) {
+      res.setHeader('Connection', 'close');
+    }
     if (isStreamBody) {
       this.sendStream(res, statusCode, headers, responseBody, backgroundHeaders);
       return;

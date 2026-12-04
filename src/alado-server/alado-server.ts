@@ -12,7 +12,7 @@ import {
   defaultBodyIdleTimeoutMs,
   DEFAULT_ID,
 } from '@const';
-import { AladoServerOptions } from '@options';
+import { AladoServerOptions, ServerLifecycle } from '@options';
 import { AladoServerLogger, Context, Response } from '@dto';
 import { Router } from '@router';
 import { httpServerFactory } from '@factory';
@@ -41,6 +41,7 @@ export class AladoServer {
   private host: string;
   private backlog: number;
   private readonly logger?: AladoServerLogger;
+  private readonly lifecycle: ServerLifecycle = { stopping: false };
 
   constructor(options: AladoServerOptions) {
     if (!options.cors) {
@@ -100,6 +101,7 @@ export class AladoServer {
           maxFilesPerField: options.parsing?.maxFilesPerField ?? 1,
           maxParts: options.parsing?.maxParts ?? defaultMaxMultipartParts,
         },
+        lifecycle: this.lifecycle,
       },
       options.serverOptions,
       options.ssl,
@@ -166,12 +168,19 @@ export class AladoServer {
       this.server.once('error', onError);
       this.server.once('listening', onListening);
     }
+    this.lifecycle.stopping = false;
     return this.server.listen(this.port, this.host, this.backlog);
   }
 
-  /** Stops listening. `cb` is always called: with the error from close(), or at once when not listening. */
+  /**
+   * Stops listening. `cb` is always called: with the error from close(), or at once when not
+   * listening. Requests that are running are answered first; their responses carry
+   * `Connection: close`, so no connection is kept alive past its last response and stop() does not
+   * wait for keepAliveTimeout.
+   */
   public stop(cb?: (error?: Error) => void): Server {
     if (this.listening) {
+      this.lifecycle.stopping = true;
       return this.server.close(cb);
     }
     if (cb) {

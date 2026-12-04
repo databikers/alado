@@ -15,4 +15,8 @@ export type RequestProcessorOptions = {
   parsing?: ParsingOptions;
   handlerTimeoutMs?: number;
   bodyIdleTimeoutMs?: number;
+  // shared with the server: `stopping` is true from stop() until the next start()
+  lifecycle?: ServerLifecycle;
 };
+
+export type ServerLifecycle = { stopping: boolean };
