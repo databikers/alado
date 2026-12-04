@@ -761,7 +761,7 @@ export class RequestProcessor {
           if (stage === 'auth') {
             await readBody();
           }
-          const authError: AladoServerError = await authenticate(context, request, (e: unknown) =>
+          const authError: AladoServerError | undefined = await authenticate(context, request, (e: unknown) =>
             this.logError(e as Error, authHandlerErrorStatus(e)),
           );
           if (authError) {

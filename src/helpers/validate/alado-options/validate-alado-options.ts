@@ -41,7 +41,7 @@ function validateOrigin(origin: string) {
   }
 }
 
-function validateCors(cors: CorsOptions) {
+function validateCors(cors: CorsOptions | undefined) {
   if (!cors || typeof cors !== 'object') {
     throw new Error('AladoServerOptions.cors should be an object');
   }
@@ -98,7 +98,7 @@ function validateCors(cors: CorsOptions) {
 }
 
 // errors name the option as it is written: AladoServerOptions.openApiDoc
-function validateOpenApiDoc(openApiDoc: OpenApiDoc) {
+function validateOpenApiDoc(openApiDoc: OpenApiDoc | undefined) {
   if (!openApiDoc || typeof openApiDoc !== 'object') {
     throw new Error('AladoServerOptions.openApiDoc should be an object');
   }

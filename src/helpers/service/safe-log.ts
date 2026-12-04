@@ -17,7 +17,8 @@ function reportToConsole(loggerError: unknown, subject: unknown): void {
 export function safeLog(logger: AladoServerLogger | undefined, level: 'error' | 'log', subject: unknown): void {
   let result: unknown;
   try {
-    const method = level === 'error' && typeof logger?.error === 'function' ? logger.error : logger?.log;
+    const method: ((...args: any[]) => void | Promise<unknown>) | undefined =
+      level === 'error' && typeof logger?.error === 'function' ? logger.error : logger?.log;
     result = method?.call(logger, subject);
   } catch (loggerError) {
     reportToConsole(loggerError, subject);

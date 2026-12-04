@@ -170,7 +170,7 @@ async function finishAsync(
   }
   for (let i: number = index + 1; i < properties.length; i++) {
     const property: string = properties[i];
-    error = await validateProperty(key, property, context.request[key][property] as PropertyDefinition, request);
+    error = await validateProperty(key, property, context.request[key]?.[property] as PropertyDefinition, request);
     if (error) {
       return error;
     }

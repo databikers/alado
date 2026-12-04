@@ -5,7 +5,8 @@
     "outDir": ".test-dist",
     "declaration": false,
     "sourceMap": true,
-    "noImplicitAny": false
+    "noImplicitAny": false,
+    "strictNullChecks": false
   },
   "include": [
     "src/**/*",

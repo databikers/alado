@@ -623,7 +623,7 @@ export async function bodyParser(
             result.body = xmlParser(body);
             resolve();
           } catch (e) {
-            reject({ statusCode: 400, message: `Invalid XML body: ${e.message}` });
+            reject({ statusCode: 400, message: `Invalid XML body: ${(e as Error).message}` });
           }
         } else {
           result.body = body;
