@@ -140,7 +140,7 @@ export class AladoServer {
     this.router.use(HttpMethod.DELETE, path, context, handler);
   }
 
-  public head(path: string, context: Context<any>, handler: (request: any) => Promise<Response<any>>) {
+  public head(path: string, context: Context<any>, handler: (request: any) => Response<any> | Promise<Response<any>>) {
     this.router.use(HttpMethod.HEAD, path, context, handler);
   }
 
