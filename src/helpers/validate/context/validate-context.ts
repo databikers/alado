@@ -216,7 +216,8 @@ export function validateContextOptions(context: Context<any>, useApiDoc?: boolea
     if (typeof context.options !== 'object') {
       throw new Error(`Context.options should be an object`);
     }
-    if (typeof context.options.allowUnknownFields !== 'boolean') {
+    // optional, as its type says: left out, unknown fields are stripped as with false
+    if (context.options.allowUnknownFields !== undefined && typeof context.options.allowUnknownFields !== 'boolean') {
       throw new Error(`Context.options.allowUnknownFields should be a boolean`);
     }
     if (context.options.rawBody !== undefined && typeof context.options.rawBody !== 'boolean') {
