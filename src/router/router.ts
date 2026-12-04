@@ -124,7 +124,6 @@ function collectMethods(node: TrieNode, path: string, start: number, lowerCase: 
   }
 }
 
-// TODO: default route 404;
 type RouterUseArgs =
   | [
       HttpMethod,
@@ -155,18 +154,14 @@ type TrieNode = {
 type ParamEdge = { prefix: string; node: TrieNode };
 
 const newTrieNode = (): TrieNode => ({ statics: null, params: null, route: null, names: null, methods: null });
-// literal: lower-cased path for routes without params, undefined otherwise
-type RouteMeta = { method: string; pattern: string; literal?: string };
 
 export class Router {
-  private routes: Map<RegExp, Route<any>> = new Map<RegExp, Route<any>>();
   // per-method lookup structures, extended on every use(): exact (lower-cased) path -> route for
   // routes without params (one hash lookup), and a segment trie holding every route
   private staticRoutes: Map<string, Map<string, Route<any>>> = new Map();
   private tries: Map<string, TrieNode> = new Map();
   // every route of every method, for listing the methods a path accepts (405 Allow)
   private anyMethodTrie: TrieNode = newTrieNode();
-  private meta: Map<RegExp, RouteMeta> = new Map();
   public readonly options: RouterOptions;
   public readonly openApiDocObject: any;
   // grows with every registered route: what was built from the routes (the served document) is rebuilt
@@ -301,7 +296,7 @@ export class Router {
     context.request.path = context.request.path || {};
     context.request.files = context.request.files || {};
 
-    const routeRegEx: RegExp = new RegExp(`^${route.replace(/\//g, '/')}\/?$`, this.regExpFlags);
+    const routeRegEx: RegExp = new RegExp(`^${route}\/?$`, this.regExpFlags);
     const optionsDataKey: string = this.getOptionsDataKey(method, routeRegEx);
 
     if (this.options.cors?.enable) {
@@ -312,8 +307,7 @@ export class Router {
           HttpMethod.OPTIONS,
           method,
         ]);
-        const optionsRouteRegEx: RegExp = new RegExp(`^${optionsRoute.replace(/\//g, '/')}\/?$`, this.regExpFlags);
-        this.meta.set(optionsRouteRegEx, { method: HttpMethod.OPTIONS, pattern, literal });
+        const optionsRouteRegEx: RegExp = new RegExp(`^${optionsRoute}\/?$`, this.regExpFlags);
         const optionsData: Route<any> = {
           route: optionsRouteRegEx,
           path: pathData,
@@ -339,14 +333,11 @@ export class Router {
             };
           },
         };
-        this.routes.set(optionsRouteRegEx, optionsData);
         this.index(HttpMethod.OPTIONS, cleanUri, literal, params, optionsData);
       }
     }
     this.revision++;
     const data: Route<any> = { route: routeRegEx, path: pathData, context, handler, optionsDataKey };
-    this.meta.set(routeRegEx, { method, pattern, literal });
-    this.routes.set(routeRegEx, data);
     this.index(method, cleanUri, literal, params, data);
   }
 
