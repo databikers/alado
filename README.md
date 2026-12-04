@@ -31,6 +31,7 @@
 - [XML Body](#xml-request-body)
 - [Access Control](#accesscontrol)
 - [File Uploads](#file-uploads)
+- [Hooks](#hooks)
 - [OpenAPI / Swagger](#openapi--swagger)
 - [API Reference](#api-reference)
 
@@ -1378,6 +1379,82 @@ Because the contract is identical to JSON, everything documented under [`defineR
 
 ---
 
+## Hooks
+
+Hooks are functions alado calls at fixed points of every request: for a request id, an access log, metrics, a maintenance switch, a cache. There is no `next()`: a hook returns nothing to let the request go on, or a response to answer it.
+
+| Hook            | When                                                                                | It may                                                                |
+| --------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `onRequest`     | Before routing: for every request, also unknown paths, the docs and CORS preflights | Answer the request (return a response, or throw an `HttpError`)       |
+| `beforeHandler` | After authentication, access control and validation, right before the handler       | Answer the request: the handler is then not called                    |
+| `beforeSend`    | Before a response is written: the handler's, a hook's, or an error                  | Change `statusCode`, `headers` and `body`, or return another response |
+| `onFinished`    | After the response was written to its end, or the connection ended first            | Only observe: it is not awaited                                       |
+
+```ts
+import { randomUUID } from 'node:crypto';
+import { initializeApplication, HttpError } from 'alado';
+
+const app = initializeApplication({
+  serverOptions: {
+    port: 3000,
+    hooks: {
+      onRequest: (req) => {
+        req.state.id = req.headers['x-request-id'] || randomUUID();
+        if (maintenance.on) {
+          throw new HttpError(503, 'Maintenance'); // or: return { statusCode: 503, body: { message: 'Maintenance' } }
+        }
+      },
+      beforeSend: (req, res) => {
+        res.headers = { ...res.headers, 'X-Request-Id': req.state.id };
+      },
+      onFinished: (req, { statusCode, durationMs, aborted }) => {
+        // req.route.path is the path as registered ("/users/:id"), so one label per route
+        metrics.observe(req.method, req.route?.path ?? 'unmatched', statusCode, durationMs);
+        console.log(
+          req.state.id,
+          req.method,
+          req.url,
+          statusCode,
+          `${durationMs.toFixed(1)} ms`,
+          aborted ? 'aborted' : '',
+        );
+      },
+    },
+  },
+  controllers: [UserController],
+});
+```
+
+Each hook is one function or a list of them, run in order. A route adds its own with `@hooks` (or `hooks` in the route context of `app.get(...)`); they run after the server's hooks of the same kind:
+
+```ts
+import { get, hooks, Request } from 'alado';
+
+@get('/reports/:id')
+@hooks({
+  beforeHandler: async (req: Request) => {
+    const cached = await cache.get(req.url);
+    return cached ? { statusCode: 200, body: cached } : undefined; // a response: the handler is not called
+  },
+})
+@defineRequest({ path: ReportIdDto })
+async getReport(req: Request) { ... }
+```
+
+`@hooks` is applied once per method and goes below the HTTP method decorator, as `@withAuth` does. A route has no `onRequest`: it runs before a route is known.
+
+- **`req.state`** is an empty object for every request, also without hooks. alado never reads it: what a hook leaves there is there for the hooks after it and for the handler.
+- **`req.route`** is `{ method, path }` of the route that answers, `path` as registered (`/users/:id`). It is unset in `onRequest`, and in `beforeSend` and `onFinished` when no route matched (`404`, `405`, the docs). A `HEAD` request answered by a `GET` route has that route's `GET`.
+- **`onRequest`** sees `request`, `ip`, `origin`, `method`, `url`, `headers` and `state` only: `path`, `query`, `body` and `auth` are filled in later, for the route.
+- **`beforeSend`** gets a copy of the response, so a handler that returns the same object for every request is not changed by it. It runs for API responses, errors included (`404`, `405`, a refused or invalid request, an exception), but not for the docs, CORS preflights, and the `503` of `handlerTimeoutMs`, which is written from a timer.
+- **`onFinished`** is called once for every request, the ones above included. `statusCode` is `0` and `aborted` is `true` when the client left before a response.
+- **Errors.** A hook that throws is handled as a handler that throws: an `HttpError` (or `{ statusCode, message }`) is the answer, anything else is `500` and goes to the logger. A `beforeSend` hook that fails is answered with `500` without running the hooks again. An `onFinished` hook that throws, or whose promise rejects, is logged and changes nothing.
+- **Timeouts.** `handlerTimeoutMs` covers the `beforeHandler` hooks and the handler together. `onRequest` and `beforeSend` have no limit of their own: keep them short.
+- **Startup.** Hooks are checked when the server is created and when a route is defined: a value that is not a function, or a name that is not a hook (`onFinish`), throws there and not on the first request.
+- **Cost.** Without hooks a request does no extra work. With hooks, only the kinds that are set run; the duration is measured only when there is an `onFinished` hook.
+
+---
+
 ## OpenAPI / Swagger
 
 Alado generates OpenAPI 3.0 documentation automatically from your decorators. No extra config needed — just enable it in server options:
@@ -1466,6 +1543,7 @@ The function is called synchronously for each CORS request, so it should return 
 | `bodyIdleTimeoutMs`   | `number`                                     | `30000` (30 s)                                                   | How long reading a request body may wait for its next part, in milliseconds. A body that stops arriving gets `408 Request body timeout` and the connection is closed; a slow but steady upload is not cut off. `0` removes the limit                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `headers`             | `Record<string, string>`                     | —                                                                | Headers added to every response, errors included. Checked at startup: a value that is not a string, or a name or value Node refuses (a line break, a space in a name), throws an error naming the header                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `securityHeaders`     | `boolean \| Record<string, string \| false>` | none                                                             | `true` adds HSTS, `Referrer-Policy`, `X-Frame-Options` and CSP `frame-ancestors` to every response; an object changes that set (`false` leaves a header out). `headers` and handlers win over it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `hooks`               | `Hooks`                                      | none                                                             | Functions run for every request at fixed points: `onRequest`, `beforeHandler`, `beforeSend`, `onFinished`, each one function or a list; see [Hooks](#hooks)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 **Response headers.** Every response carries `X-Content-Type-Options: nosniff`, so a browser never guesses a type from the bytes of a JSON or text response. A value set by a handler, or in the `headers` server option (headers added to every response), replaces it. `headers` is checked when the server is created (before 3.9.14 a value with a line break was accepted, and then every response failed to be written: clients saw their connection reset).
 
@@ -1483,20 +1561,22 @@ serverOptions: {
 
 The object received in every route handler:
 
-| Property       | Type                           | Description                                            |
-| -------------- | ------------------------------ | ------------------------------------------------------ |
-| `request`      | `IncomingMessage`              | Raw Node.js request                                    |
-| `ip`           | `string`                       | Client IP address                                      |
-| `method`       | `string`                       | HTTP method                                            |
-| `url`          | `string`                       | Request URL                                            |
-| `headers`      | `IncomingHttpHeaders`          | Request headers                                        |
-| `path`         | `Record<string, string>`       | Path parameters                                        |
-| `query`        | `Record<string, any>`          | Query parameters                                       |
-| `body`         | `Record<string, any>`          | Request body (POST/PUT/PATCH only)                     |
-| `rawBody`      | `string`                       | Unparsed body string                                   |
-| `rawBodyBytes` | `Buffer`                       | The exact bytes of a body with a binary `Content-Type` |
-| `files`        | `Record<string, UploadedFile>` | Uploaded files: `{ stream, size, mimetype, filename }` |
-| `auth`         | `Record<string, any>`          | Auth handler output                                    |
+| Property       | Type                           | Description                                                                    |
+| -------------- | ------------------------------ | ------------------------------------------------------------------------------ |
+| `request`      | `IncomingMessage`              | Raw Node.js request                                                            |
+| `ip`           | `string`                       | Client IP address                                                              |
+| `method`       | `string`                       | HTTP method                                                                    |
+| `url`          | `string`                       | Request URL                                                                    |
+| `headers`      | `IncomingHttpHeaders`          | Request headers                                                                |
+| `path`         | `Record<string, string>`       | Path parameters                                                                |
+| `query`        | `Record<string, any>`          | Query parameters                                                               |
+| `body`         | `Record<string, any>`          | Request body (POST/PUT/PATCH only)                                             |
+| `rawBody`      | `string`                       | Unparsed body string                                                           |
+| `rawBodyBytes` | `Buffer`                       | The exact bytes of a body with a binary `Content-Type`                         |
+| `files`        | `Record<string, UploadedFile>` | Uploaded files: `{ stream, size, mimetype, filename }`                         |
+| `auth`         | `Record<string, any>`          | Auth handler output                                                            |
+| `route`        | `{ method, path }`             | The route that answers, `path` as registered (`/users/:id`)                    |
+| `state`        | `Record<string, any>`          | Empty for every request; for [hooks](#hooks) and the handler to pass values on |
 
 Query strings, urlencoded bodies and multipart text fields are read the same way: a key sent more than once, or as `key[]`, gives an array of every value in order (checkboxes, multi-selects); a single key gives a string. A field declared with `validate.string()` therefore refuses a repeated value instead of keeping one of them. Form fields sent empty are kept as `''`; empty query values are skipped.
 
