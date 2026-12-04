@@ -2,7 +2,7 @@
 *.lock
 tsconfig.json
 .editorconfig
-eslint.config.js
+eslint.config.mjs
 .prettierrc
 .gitignore
 .npmignore
