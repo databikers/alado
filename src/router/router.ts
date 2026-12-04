@@ -1,5 +1,14 @@
 import { HttpMethod, httpMethods } from '@const';
-import { AladoConfigurationError, AladoServerLogger, Context, Request, Response, Route } from '@dto';
+import {
+  AladoConfigurationError,
+  AladoServerLogger,
+  CompiledHooks,
+  Context,
+  Request,
+  Response,
+  Route,
+  RouteInfo,
+} from '@dto';
 import { RouterOptions } from '@options';
 import { openApiDocFactory } from '@factory';
 import {
@@ -11,6 +20,8 @@ import {
   isOpenApiPath,
   normalizeHeaderNames,
   normalizeRequiredFields,
+  compileHooks,
+  routeHookNames,
   validateContext,
   safeLog,
 } from '@helper';
@@ -166,6 +177,8 @@ export class Router {
   public readonly openApiDocObject: any;
   // grows with every registered route: what was built from the routes (the served document) is rebuilt
   public revision: number = 0;
+  // true once a route has an onFinished hook: requests are timed from then on
+  public timed: boolean = false;
   public readonly logger: AladoServerLogger;
   private readonly caseSensitive: boolean;
   // "<METHOD> <shape>" -> path it was registered with, to refuse routes that could never match
@@ -189,6 +202,7 @@ export class Router {
     context: Context<any>,
     handler: (request: Request) => Response<any> | Promise<Response<any>>,
   ) {
+    let routeHooks: CompiledHooks | undefined;
     try {
       if (!httpMethods.includes(method)) {
         throw new Error(`Method should be on of ${httpMethods.join(', ')}`);
@@ -243,6 +257,7 @@ export class Router {
       }
 
       validateContext(context, this.options.openApiDoc?.enable);
+      routeHooks = compileHooks(context.hooks, 'Context.hooks', routeHookNames);
 
       // the body of these methods is never read: a declaration that needs it could never be satisfied
       if (!bodyMethods.has(method)) {
@@ -312,6 +327,7 @@ export class Router {
           route: optionsRouteRegEx,
           path: pathData,
           context,
+          info: { method: HttpMethod.OPTIONS, path: cleanUri || '/' },
           optionsDataKey: this.getOptionsDataKey(HttpMethod.OPTIONS, optionsRouteRegEx),
           handler: (request: Request) => {
             const headers: Record<string, string> = {
@@ -337,7 +353,12 @@ export class Router {
       }
     }
     this.revision++;
-    const data: Route<any> = { route: routeRegEx, path: pathData, context, handler, optionsDataKey };
+    const info: RouteInfo = { method, path: cleanUri || '/' };
+    const data: Route<any> = { route: routeRegEx, path: pathData, context, handler, optionsDataKey, info };
+    if (routeHooks !== undefined) {
+      data.hooks = routeHooks;
+      this.timed = this.timed || routeHooks.onFinished !== undefined;
+    }
     this.index(method, cleanUri, literal, params, data);
   }
 
@@ -486,6 +507,8 @@ export class Router {
       context: data.context,
       handler: data.handler,
       optionsDataKey: data.optionsDataKey,
+      info: data.info,
+      hooks: data.hooks,
       allowedMethods: this.options.cors?.allowedMethods?.get(data.optionsDataKey as string),
     };
   }

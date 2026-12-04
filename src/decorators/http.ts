@@ -30,6 +30,7 @@ function callHttpMethod(httpMethod: HttpMethod, path: string, options: HttpDecor
           title: options.title || defaultDescription,
           auth: injector.injected.authMapping[key] || undefined,
           accessControl: injector.injected.accessControlMapping[key] || undefined,
+          hooks: injector.injected.hooksMapping[key] || undefined,
           options: {
             allowUnknownFields: false,
             rawBody: options.rawBody || false,

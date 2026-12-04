@@ -8,6 +8,7 @@ export function initializeInjector() {
     responseMapping: injector.injected.responseMapping || {},
     authMapping: injector.injected.authMapping || {},
     accessControlMapping: injector.injected.accessControlMapping || {},
+    hooksMapping: injector.injected.hooksMapping || {},
     propertyDefinitionsMapping: injector.injected.propertyDefinitionsMapping || {},
     controllers: injector.injected.controllers || {},
   });

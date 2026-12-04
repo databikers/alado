@@ -2,6 +2,7 @@ import { IncomingHttpHeaders, IncomingMessage } from 'http';
 import { Readable } from 'stream';
 import { FilePropertyDefinition, PropertyDefinition } from './property-definition';
 import { HttpMethod } from '@const';
+import { RouteInfo } from './hooks';
 
 export interface ContextRequest {
   headers?: Record<string, PropertyDefinition>;
@@ -40,4 +41,9 @@ export interface Request {
   rawBodyBytes?: Buffer;
   // with parsing.repeatedFiles: 'array', a field sent several times (or as name[]) holds an UploadedFile[]
   files?: Record<string, UploadedFile>;
+  // the route that answers the request, as registered ("/users/:id"); unset where no route matched
+  route?: RouteInfo;
+  // empty for every request and never read by alado: what a hook leaves here (a request id, a start
+  // time, a tenant) is there for the hooks after it and for the handler
+  state: Record<string, any>;
 }

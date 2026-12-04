@@ -1,6 +1,6 @@
 import { Router } from '@router';
 import { OpenApiDoc } from './open-api-doc';
-import { AladoServerLogger } from '@dto';
+import { AladoServerLogger, CompiledHooks } from '@dto';
 import { ParsingOptions } from './parsing-options';
 
 export type RequestProcessorOptions = {
@@ -17,6 +17,8 @@ export type RequestProcessorOptions = {
   bodyIdleTimeoutMs?: number;
   // shared with the server: `stopping` is true from stop() until the next start()
   lifecycle?: ServerLifecycle;
+  // the server's hooks, checked and as lists; undefined without hooks
+  hooks?: CompiledHooks;
 };
 
 export type ServerLifecycle = { stopping: boolean };

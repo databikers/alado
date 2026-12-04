@@ -6,7 +6,18 @@ import { isIP } from 'net';
 
 import { ContentType, HttpMethod, SWAGGER_INITIALIZER_FILE_NAME } from '@const';
 import { RequestProcessorOptions } from '@options';
-import { AladoServerError, Context, ContextRequest, HttpError, Request, Response } from '@dto';
+import {
+  AladoServerError,
+  BeforeHandlerHook,
+  BeforeSendHook,
+  CompiledHooks,
+  Context,
+  ContextRequest,
+  HttpError,
+  OnFinishedHook,
+  Request,
+  Response,
+} from '@dto';
 import {
   accessControlChecker,
   accessControlRules,
@@ -118,10 +129,10 @@ export function authHandlerErrorStatus(e: any): number {
  * destructure property 'statusCode' of 'response'" or "Invalid status code: undefined", which names
  * neither the route nor the mistake; this error names both. The status is read as Node reads it.
  */
-export function assertHandlerResponse(response: unknown, route: string): void {
+export function assertHandlerResponse(response: unknown, route: string, source: string = 'Handler'): void {
   if (response === null || typeof response !== 'object') {
     throw new Error(
-      `Handler of ${route} returned ${response === null ? 'null' : typeof response} instead of a response ` +
+      `${source} of ${route} returned ${response === null ? 'null' : typeof response} instead of a response ` +
         `({ statusCode, headers?, body? })`,
     );
   }
@@ -129,17 +140,29 @@ export function assertHandlerResponse(response: unknown, route: string): void {
   const status: number = statusCode | 0;
   if (status < 100 || status > 999) {
     // a stream body will not be sent: closed here, or its file would stay open
-    const body: any = (response as Response<any>).body;
-    if (body !== null && typeof body === 'object' && typeof body.destroy === 'function' && isReadableStream(body)) {
-      body.destroy();
-    }
+    destroyStreamBody((response as Response<any>).body);
     throw new Error(
-      `Handler of ${route} returned a response with statusCode ${
+      `${source} of ${route} returned a response with statusCode ${
         typeof statusCode === 'string' ? JSON.stringify(statusCode) : String(statusCode)
       }: it should be a number from 100 to 999`,
     );
   }
 }
+
+function destroyStreamBody(body: any): void {
+  if (body !== null && typeof body === 'object' && typeof body.destroy === 'function' && isReadableStream(body)) {
+    body.destroy();
+  }
+}
+
+/** What a request with hooks carries from its first hook to onFinished. */
+type Exchange = {
+  request: Request;
+  // performance.now() when the request reached handle()
+  startedAt: number;
+  // the hooks of the route, once one matched
+  routeHooks?: CompiledHooks;
+};
 
 function hasKeys(value: any): boolean {
   for (const _ in value) {
@@ -383,9 +406,12 @@ export class RequestProcessor {
   // handlerTimeoutMs and bodyIdleTimeoutMs, without a timer per request (undefined: no limit)
   private readonly handlerDeadlines?: DeadlineTracker;
   private readonly bodyDeadlines?: DeadlineTracker;
+  // the server's hooks; undefined without any, the one value a request without hooks looks at
+  private readonly hooks?: CompiledHooks;
 
   constructor(requestProcessorOptions: RequestProcessorOptions) {
     this.options = requestProcessorOptions;
+    this.hooks = requestProcessorOptions.hooks;
     if (requestProcessorOptions.handlerTimeoutMs) {
       this.handlerDeadlines = new DeadlineTracker(requestProcessorOptions.handlerTimeoutMs);
     }
@@ -578,6 +604,181 @@ export class RequestProcessor {
   }
 
   /**
+   * Writes a response after the beforeSend hooks, the server's first and then the route's. Without
+   * such hooks this is respond() and nothing else. It never rejects: a hook that throws, or a
+   * response that cannot be written after it, is logged and answered as an error, without the hooks.
+   */
+  protected send(
+    res: ServerResponse,
+    request: Request | undefined,
+    routeHooks: CompiledHooks | undefined,
+    response: Response<any>,
+    backgroundHeaders: Record<string, string> | undefined,
+    label: string,
+  ): void | Promise<void> {
+    const first: BeforeSendHook[] | undefined = this.hooks?.beforeSend;
+    const second: BeforeSendHook[] | undefined = routeHooks?.beforeSend;
+    if ((first === undefined && second === undefined) || request === undefined) {
+      return this.respond(res, response, backgroundHeaders);
+    }
+    return this.sendThroughHooks(res, request, first, second, response, backgroundHeaders, label);
+  }
+
+  /** An error response through the beforeSend hooks; without such hooks this is respondError(). */
+  protected sendError(
+    res: ServerResponse,
+    request: Request | undefined,
+    routeHooks: CompiledHooks | undefined,
+    error: AladoServerError,
+    backgroundHeaders: Record<string, string> | undefined,
+    label: string,
+    extraHeaders?: Record<string, string>,
+  ): void | Promise<void> {
+    if ((this.hooks?.beforeSend === undefined && routeHooks?.beforeSend === undefined) || request === undefined) {
+      return this.respondError(
+        res,
+        error,
+        extraHeaders ? { ...backgroundHeaders, ...extraHeaders } : backgroundHeaders,
+      );
+    }
+    if (res.headersSent) {
+      // too late for an error response: the status line is already on the wire
+      res.destroy();
+      return;
+    }
+    // as in respondError(): a writeHead() that threw has left the reason phrase of its own status
+    res.statusMessage = '';
+    return this.sendThroughHooks(
+      res,
+      request,
+      this.hooks?.beforeSend,
+      routeHooks?.beforeSend,
+      {
+        statusCode: error.statusCode,
+        headers: { ...extraHeaders, 'Content-Type': 'application/json' },
+        body: { message: error.message },
+      },
+      backgroundHeaders,
+      label,
+    );
+  }
+
+  private async sendThroughHooks(
+    res: ServerResponse,
+    request: Request,
+    first: BeforeSendHook[] | undefined,
+    second: BeforeSendHook[] | undefined,
+    response: Response<any>,
+    backgroundHeaders: Record<string, string> | undefined,
+    label: string,
+  ): Promise<void> {
+    // a copy: a handler may return the same object, or the same headers, for every request
+    let current: Response<any> = { ...response, headers: { ...response.headers } };
+    try {
+      for (const hooks of [
+        first,
+        second,
+      ]) {
+        if (hooks === undefined) {
+          continue;
+        }
+        for (let i: number = 0; i < hooks.length; i++) {
+          const pending = hooks[i](request, current);
+          const answer = (isThenable(pending) ? await pending : pending) as Response<any> | null | undefined;
+          if (answer !== undefined && answer !== null) {
+            assertHandlerResponse(answer, label, 'A beforeSend hook');
+            if (answer.body !== current.body) {
+              // the body it replaces will not be sent
+              destroyStreamBody(current.body);
+            }
+            current = answer;
+          }
+        }
+      }
+      assertHandlerResponse(current, label, 'After its beforeSend hooks, the response');
+      this.respond(res, current, backgroundHeaders);
+    } catch (e) {
+      try {
+        destroyStreamBody(current.body);
+        const clientError: AladoServerError = toClientError(e);
+        this.logError(e as Error, clientError.statusCode);
+        this.respondError(res, clientError, backgroundHeaders);
+      } catch (failure) {
+        // not even the error response could be written: drop the connection, keep the process
+        this.logError(failure as Error, 500);
+        res.destroy();
+      }
+    }
+  }
+
+  /**
+   * The beforeHandler hooks, the server's first and then the route's, and then the handler: one
+   * promise, so handlerTimeoutMs covers the hooks and the handler together. A hook that returns a
+   * response answers the request and the handler is not called.
+   */
+  private async callWithHooks(
+    first: BeforeHandlerHook[] | undefined,
+    second: BeforeHandlerHook[] | undefined,
+    request: Request,
+    handler: (request: Request) => Response<any> | Promise<Response<any>>,
+    label: string,
+  ): Promise<Response<any>> {
+    for (const hooks of [
+      first,
+      second,
+    ]) {
+      if (hooks === undefined) {
+        continue;
+      }
+      for (let i: number = 0; i < hooks.length; i++) {
+        const answer = (await hooks[i](request)) as Response<any> | null | undefined;
+        if (answer !== undefined && answer !== null) {
+          assertHandlerResponse(answer, label, 'A beforeHandler hook');
+          return answer;
+        }
+      }
+    }
+    return handler(request);
+  }
+
+  /**
+   * Calls the onFinished hooks once nothing more is written for the request: the response's 'close'
+   * comes after its end and also when the connection ends first. The hooks only observe: they run
+   * outside the request, are not awaited, and one that fails is logged and stops nothing.
+   */
+  private watch(res: ServerResponse, exchange: Exchange): void {
+    res.once('close', () => {
+      const info = {
+        statusCode: res.headersSent ? res.statusCode : 0,
+        durationMs: performance.now() - exchange.startedAt,
+        aborted: !res.writableFinished,
+      };
+      for (const hooks of [
+        this.hooks?.onFinished,
+        exchange.routeHooks?.onFinished,
+      ]) {
+        if (hooks === undefined) {
+          continue;
+        }
+        for (let i: number = 0; i < hooks.length; i++) {
+          this.callFinished(hooks[i], exchange.request, info);
+        }
+      }
+    });
+  }
+
+  private callFinished(hook: OnFinishedHook, request: Request, info: Parameters<OnFinishedHook>[1]): void {
+    try {
+      const pending = hook(request, info);
+      if (isThenable(pending)) {
+        pending.then(undefined, (e: unknown) => this.logError(e as Error, 500));
+      }
+    } catch (e) {
+      this.logError(e as Error, 500);
+    }
+  }
+
+  /**
    * The request listener given to http.createServer. Node ends the process on a rejected promise, so
    * nothing thrown while a request is handled may leave here: whatever escapes handle() answers 500
    * when the status line is not out yet, otherwise the connection is dropped.
@@ -598,6 +799,15 @@ export class RequestProcessor {
     // declared outside the try: an error thrown after the route is matched (an invalid or oversized
     // body, ...) still has to carry the CORS headers, or a browser client cannot read it
     let backgroundHeaders: Record<string, string> | undefined;
+    // with hooks only: the request as the hooks see it, from before routing to onFinished
+    let known: Request | undefined;
+    let routeHooks: CompiledHooks | undefined;
+    let exchange: Exchange | undefined;
+    // "<METHOD> <path>" for the log
+    let label: string = '';
+    const hooks: CompiledHooks | undefined = this.hooks;
+    // only read when an onFinished hook will ask for the duration
+    const startedAt: number = hooks?.onFinished !== undefined || this.options.router.timed ? performance.now() : 0;
     try {
       const { router, openApiDoc, enableCors } = this.options;
       const { headers, method } = req;
@@ -610,6 +820,50 @@ export class RequestProcessor {
       const url: string = queryIndex === -1 ? uri : `${uri || '/'}?${queryString}`;
       const ip: string = clientIp(req, this.options.trustProxy);
       const origin: string = (req.headers.origin as string) || '*';
+      if (hooks !== undefined) {
+        label = `${method} ${uri || '/'}`;
+        // the route's parts (path, query, body, ...) are filled in once a route matched
+        const request: Request = {
+          request: req,
+          ip,
+          origin,
+          method: method as HttpMethod,
+          url,
+          auth: {},
+          headers,
+          path: {},
+          query: {},
+          body: {},
+          files: {},
+          state: {},
+        };
+        known = request;
+        if (hooks.onFinished !== undefined) {
+          exchange = { request, startedAt };
+          this.watch(res, exchange);
+        }
+        if (hooks.onRequest !== undefined) {
+          // before routing, so before the docs and CORS preflights too
+          let answer: Response<any> | null | undefined;
+          try {
+            for (let i: number = 0; i < hooks.onRequest.length && (answer === undefined || answer === null); i++) {
+              const pending = hooks.onRequest[i](request);
+              answer = (isThenable(pending) ? await pending : pending) as Response<any> | null | undefined;
+            }
+            if (answer !== undefined && answer !== null) {
+              assertHandlerResponse(answer, label, 'An onRequest hook');
+            }
+          } catch (e) {
+            // no route yet: the CORS headers that do not depend on one, so a browser can read the error
+            backgroundHeaders = enableCors ? this.corsHeaders(undefined, origin) : undefined;
+            throw e;
+          }
+          if (answer !== undefined && answer !== null) {
+            backgroundHeaders = enableCors ? this.corsHeaders(undefined, origin) : undefined;
+            return this.send(res, request, undefined, answer, backgroundHeaders, label);
+          }
+        }
+      }
       // Process Open API routes (HEAD as GET: same status and headers, the body is not sent)
       if (openApiDoc?.enable && (method === HttpMethod.GET || method === HttpMethod.HEAD)) {
         const pathname: string = uri;
@@ -677,17 +931,31 @@ export class RequestProcessor {
         // the path exists for other methods: 405 with the methods it does accept (RFC 9110 15.5.6)
         const allowed: HttpMethod[] = router.methodsFor(uri);
         if (allowed.length) {
-          return this.respondError(
+          return this.sendError(
             res,
+            known,
+            undefined,
             { statusCode: 405, message: 'Method Not Allowed' },
-            { ...backgroundHeaders, Allow: allowed.join(', ') },
+            backgroundHeaders,
+            label,
+            { Allow: allowed.join(', ') },
           );
         }
         // Not Found
-        return this.respondError(res, { statusCode: 404, message: 'Not Found' }, backgroundHeaders);
+        return this.sendError(
+          res,
+          known,
+          undefined,
+          { statusCode: 404, message: 'Not Found' },
+          backgroundHeaders,
+          label,
+        );
       } else {
         // CORS
         if (enableCors && method === HttpMethod.OPTIONS) {
+          if (known !== undefined) {
+            known.route = route.info;
+          }
           const response: Response<any> = await route.handler({ request: req, origin } as Request);
           return this.respond(res, response, backgroundHeaders);
         }
@@ -701,7 +969,9 @@ export class RequestProcessor {
           query = queryParser(queryString);
         }
 
-        const request: Request = {
+        routeHooks = route.hooks;
+        // one created for the server's hooks goes on, so what they left in state stays
+        const request: Request = known ?? {
           request: req,
           ip,
           origin,
@@ -713,7 +983,25 @@ export class RequestProcessor {
           query,
           body: {},
           files: {},
+          route: route.info,
+          state: {},
         };
+        if (known !== undefined) {
+          request.path = path;
+          request.query = query;
+          request.route = route.info;
+        } else {
+          known = request;
+        }
+        if (routeHooks !== undefined) {
+          label = `${method} ${uri || '/'}`;
+          if (exchange !== undefined) {
+            exchange.routeHooks = routeHooks;
+          } else if (routeHooks.onFinished !== undefined) {
+            exchange = { request, startedAt, routeHooks };
+            this.watch(res, exchange);
+          }
+        }
         const stage: BodyStage = bodyStage(context);
         let bodyRead: boolean = !bodyMethods.has(method as string) || stage === 'none';
         const readBody = async (): Promise<void> => {
@@ -765,7 +1053,7 @@ export class RequestProcessor {
             this.logError(e as Error, authHandlerErrorStatus(e)),
           );
           if (authError) {
-            return this.respondError(res, authError, backgroundHeaders);
+            return this.sendError(res, request, routeHooks, authError, backgroundHeaders, label);
           }
         }
         // Access control
@@ -775,7 +1063,7 @@ export class RequestProcessor {
           }
           const accessError = await accessControlChecker(context, request);
           if (accessError) {
-            return this.respondError(res, accessError, backgroundHeaders);
+            return this.sendError(res, request, routeHooks, accessError, backgroundHeaders, label);
           }
         }
         await readBody();
@@ -785,21 +1073,26 @@ export class RequestProcessor {
           // only await when validators actually ran; a plain value needs no microtask
           const error: AladoServerError | undefined = result instanceof Promise ? await result : result;
           if (error) {
-            return this.respondError(res, error, backgroundHeaders);
+            return this.sendError(res, request, routeHooks, error, backgroundHeaders, label);
           }
         }
         // Validate request (files)
         if (context.request.files) {
           const error: AladoServerError | undefined = validateRequestFiles(context, request);
           if (error) {
-            return this.respondError(res, error, backgroundHeaders);
+            return this.sendError(res, request, routeHooks, error, backgroundHeaders, label);
           }
         }
         // set once the handler took longer than handlerTimeoutMs and the 503 went out: whatever the
         // handler does afterwards, a late rejection included, is ignored
         let timedOut: boolean = false;
         try {
-          const pending: Response<any> | Promise<Response<any>> = handler(request);
+          const before: BeforeHandlerHook[] | undefined = hooks?.beforeHandler;
+          const routeBefore: BeforeHandlerHook[] | undefined = routeHooks?.beforeHandler;
+          const pending: Response<any> | Promise<Response<any>> =
+            before === undefined && routeBefore === undefined
+              ? handler(request)
+              : this.callWithHooks(before, routeBefore, request, handler, `${method} ${uri || '/'}`);
           const deadlines: DeadlineTracker | undefined = this.handlerDeadlines;
           let response: Response<any>;
           if (deadlines && isThenable(pending)) {
@@ -827,20 +1120,20 @@ export class RequestProcessor {
             response = isThenable(pending) ? await pending : pending;
           }
           assertHandlerResponse(response, `${method} ${uri || '/'}`);
-          return this.respond(res, response, backgroundHeaders);
+          return this.send(res, request, routeHooks, response, backgroundHeaders, label);
         } catch (e: any) {
           if (timedOut) {
             return;
           }
           const clientError = toClientError(e);
           this.logError(e, clientError.statusCode);
-          return this.respondError(res, clientError, backgroundHeaders);
+          return this.sendError(res, request, routeHooks, clientError, backgroundHeaders, label);
         }
       }
     } catch (e: any) {
       const clientError = toClientError(e);
       this.logError(e as Error, clientError.statusCode);
-      return this.respondError(res, clientError, backgroundHeaders);
+      return this.sendError(res, known, routeHooks, clientError, backgroundHeaders, label);
     }
   }
 

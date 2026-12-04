@@ -16,6 +16,14 @@ export {
   PropertyDefinitionSchema,
   FilePropertyDefinition,
   UploadedFile,
+  Hooks,
+  RouteHooks,
+  OnRequestHook,
+  BeforeHandlerHook,
+  BeforeSendHook,
+  OnFinishedHook,
+  FinishedInfo,
+  RouteInfo,
 } from '@dto';
 export {
   AladoServerOptions,
@@ -40,6 +48,7 @@ export {
   withAuth,
   allOf,
   accessControl,
+  hooks,
   get,
   query,
   del,

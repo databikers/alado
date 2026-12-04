@@ -1,5 +1,5 @@
 import { ServerOptions } from 'http';
-import { AladoServerLogger } from '@dto';
+import { AladoServerLogger, Hooks } from '@dto';
 import { OpenApiDoc } from './open-api-doc';
 import { CorsOptions } from './cors-options';
 import { ParsingOptions } from './parsing-options';
@@ -30,6 +30,9 @@ export type AladoServerOptions = {
   // security headers on every response: true for the preset (HSTS, Referrer-Policy, X-Frame-Options,
   // CSP frame-ancestors), or an object that changes it (false leaves a header out); default none
   securityHeaders?: SecurityHeadersOption;
+  // functions run for every request at fixed points: onRequest (before routing), beforeHandler,
+  // beforeSend and onFinished; a route adds its own with Context.hooks or @hooks
+  hooks?: Hooks;
 };
 
 export type SecurityHeadersOption = boolean | Record<string, string | false>;

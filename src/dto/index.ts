@@ -10,3 +10,4 @@ export * from './route';
 export * from './open-api-doc-object';
 export * from './alado-configuration-error';
 export * from './http-error';
+export * from './hooks';

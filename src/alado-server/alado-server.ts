@@ -16,7 +16,7 @@ import { AladoServerOptions, ServerLifecycle } from '@options';
 import { AladoServerLogger, Context, Response } from '@dto';
 import { Router } from '@router';
 import { httpServerFactory } from '@factory';
-import { clearRoutePath, resolveSecurityHeaders, validateAladoOptions } from '@helper';
+import { clearRoutePath, compileHooks, resolveSecurityHeaders, validateAladoOptions } from '@helper';
 
 /**
  * The headers added to every response: `securityHeaders` (if any) with `headers` over them, names
@@ -102,6 +102,8 @@ export class AladoServer {
           maxParts: options.parsing?.maxParts ?? defaultMaxMultipartParts,
         },
         lifecycle: this.lifecycle,
+        // checked here: a hook that is not a function fails at startup, not on the first request
+        hooks: compileHooks(options.hooks, 'AladoServerOptions.hooks'),
       },
       options.serverOptions,
       options.ssl,
