@@ -112,6 +112,35 @@ export function authHandlerErrorStatus(e: any): number {
   return typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500 ? statusCode : 500;
 }
 
+/**
+ * A handler that returned no response (a forgotten `return`, a branch without one) or one without a
+ * usable statusCode is a bug in the handler. It was answered with 500 and logged as "Cannot
+ * destructure property 'statusCode' of 'response'" or "Invalid status code: undefined", which names
+ * neither the route nor the mistake; this error names both. The status is read as Node reads it.
+ */
+export function assertHandlerResponse(response: unknown, route: string): void {
+  if (response === null || typeof response !== 'object') {
+    throw new Error(
+      `Handler of ${route} returned ${response === null ? 'null' : typeof response} instead of a response ` +
+        `({ statusCode, headers?, body? })`,
+    );
+  }
+  const statusCode: any = (response as Response<any>).statusCode;
+  const status: number = statusCode | 0;
+  if (status < 100 || status > 999) {
+    // a stream body will not be sent: closed here, or its file would stay open
+    const body: any = (response as Response<any>).body;
+    if (body !== null && typeof body === 'object' && typeof body.destroy === 'function' && isReadableStream(body)) {
+      body.destroy();
+    }
+    throw new Error(
+      `Handler of ${route} returned a response with statusCode ${
+        typeof statusCode === 'string' ? JSON.stringify(statusCode) : String(statusCode)
+      }: it should be a number from 100 to 999`,
+    );
+  }
+}
+
 function hasKeys(value: any): boolean {
   for (const _ in value) {
     return true;
@@ -797,6 +826,7 @@ export class RequestProcessor {
             // no limit, or a handler that answered synchronously
             response = isThenable(pending) ? await pending : pending;
           }
+          assertHandlerResponse(response, `${method} ${uri || '/'}`);
           return this.respond(res, response, backgroundHeaders);
         } catch (e: any) {
           if (timedOut) {
