@@ -32,6 +32,7 @@
 - [Access Control](#accesscontrol)
 - [File Uploads](#file-uploads)
 - [Hooks](#hooks)
+- [Rate Limiting](#rate-limiting)
 - [OpenAPI / Swagger](#openapi--swagger)
 - [API Reference](#api-reference)
 
@@ -1455,6 +1456,56 @@ async getReport(req: Request) { ... }
 
 ---
 
+## Rate Limiting
+
+`rateLimit` lets one IP address make a number of requests per window of time; a request over it is answered with `429 Too Many Requests` and a `Retry-After` header (seconds), before authentication, before the body is read and before the handler.
+
+```ts
+const app = initializeApplication({
+  serverOptions: {
+    port: 3000,
+    trustProxy: 1, // behind a proxy: see below
+    rateLimit: { requests: 100, windowMs: 60_000 },
+  },
+  controllers: [UserController],
+});
+```
+
+| Option        | Type      | Description                                                                                                                                                                                |
+| ------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `requests`    | `number`  | How many requests an address may make within `windowMs`                                                                                                                                    |
+| `windowMs`    | `number`  | The window, in milliseconds                                                                                                                                                                |
+| `perEndpoint` | `boolean` | `false` (default): an address has one count for the whole API. `true`: one count per endpoint (method and path as registered, so `/users/1` and `/users/2` are one endpoint, `/users/:id`) |
+
+A route sets its own limit with `@rateLimit`, in place of the server's: it has a count of its own, per address for that route, and its requests are not counted for the server's limit. `@rateLimit(false)` leaves a route without a limit.
+
+```ts
+import { post, get, rateLimit } from 'alado';
+
+@post('/login')
+@rateLimit({ requests: 5, windowMs: 60_000 }) // 5 attempts a minute per address, whatever the limit of the API
+@defineRequest({ body: LoginDto })
+async login(req: Request) { ... }
+
+@get('/health')
+@rateLimit(false)
+async health() { ... }
+```
+
+`@rateLimit` is applied once per method and goes below the HTTP method decorator. With `app.get(...)`, the same value is `rateLimit` in the route context.
+
+- **Behind a proxy, set `trustProxy`.** Requests are counted by `req.ip`. Without `trustProxy` that is the address of the proxy or load balancer, so all clients share one count and the limit is reached by everyone together.
+- **Counts are kept in memory, per process.** With several processes (PM2 cluster, several containers) each one counts for itself, so an address gets up to the limit from each of them: divide `requests` by the number of processes, or limit in the proxy in front of them. Counts start from zero when the process restarts.
+- **Sliding window.** The requests of the last `windowMs` are estimated from the count of the current window and of the one before it, so a burst at the end of one window and another at the start of the next do not get twice the limit through. A refused request is not counted.
+- **IPv6** addresses are counted by their `/64` network: a provider gives one customer a whole `/64`, so single addresses would be a new count for every request.
+- **What is counted:** every request that reaches a route, and those that reach none (`404`, `405`, the docs), which share one count per address under `perEndpoint`. A `HEAD` answered by a `GET` route is counted with it. CORS preflights are not counted.
+- **Memory.** A limit counts up to 100 000 addresses at a time; above that the one that came first is dropped to make room. Addresses not seen for two windows are removed as new ones arrive.
+- **Hooks.** `onRequest` runs before the limit; a `429` goes through `beforeSend` and is seen by `onFinished`. See [Hooks](#hooks).
+- **OpenAPI.** A route under a limit, its own or the server's, lists the `429` response.
+- **Startup.** A limit is checked when the server is created and when a route is defined: `requests` and `windowMs` are numbers from 1, and a name that is not an option (`window`) throws.
+
+---
+
 ## OpenAPI / Swagger
 
 Alado generates OpenAPI 3.0 documentation automatically from your decorators. No extra config needed — just enable it in server options:
@@ -1544,6 +1595,7 @@ The function is called synchronously for each CORS request, so it should return 
 | `headers`             | `Record<string, string>`                     | —                                                                | Headers added to every response, errors included. Checked at startup: a value that is not a string, or a name or value Node refuses (a line break, a space in a name), throws an error naming the header                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `securityHeaders`     | `boolean \| Record<string, string \| false>` | none                                                             | `true` adds HSTS, `Referrer-Policy`, `X-Frame-Options` and CSP `frame-ancestors` to every response; an object changes that set (`false` leaves a header out). `headers` and handlers win over it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `hooks`               | `Hooks`                                      | none                                                             | Functions run for every request at fixed points: `onRequest`, `beforeHandler`, `beforeSend`, `onFinished`, each one function or a list; see [Hooks](#hooks)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `rateLimit`           | `RateLimit`                                  | none                                                             | `{ requests, windowMs, perEndpoint? }`: requests one IP address may make per window, over it `429`; see [Rate Limiting](#rate-limiting)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 **Response headers.** Every response carries `X-Content-Type-Options: nosniff`, so a browser never guesses a type from the bytes of a JSON or text response. A value set by a handler, or in the `headers` server option (headers added to every response), replaces it. `headers` is checked when the server is created (before 3.9.14 a value with a line break was accepted, and then every response failed to be written: clients saw their connection reset).
 
