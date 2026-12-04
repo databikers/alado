@@ -10,3 +10,4 @@ export * from './security-headers';
 export * from './access-control-alternatives';
 export * from './deadline-tracker';
 export * from './hooks';
+export * from './rate-limiter';

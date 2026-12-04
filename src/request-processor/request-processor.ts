@@ -17,6 +17,7 @@ import {
   OnFinishedHook,
   Request,
   Response,
+  Route,
 } from '@dto';
 import {
   accessControlChecker,
@@ -42,6 +43,8 @@ import {
   safeLog,
   DeadlineTracker,
   Deadline,
+  RateLimiter,
+  rateLimitClient,
 } from '@helper';
 
 /**
@@ -408,10 +411,18 @@ export class RequestProcessor {
   private readonly bodyDeadlines?: DeadlineTracker;
   // the server's hooks; undefined without any, the one value a request without hooks looks at
   private readonly hooks?: CompiledHooks;
+  // the counters of the server's rate limit; undefined without one
+  private readonly limiter?: RateLimiter;
+  private readonly limitPerEndpoint: boolean = false;
 
   constructor(requestProcessorOptions: RequestProcessorOptions) {
     this.options = requestProcessorOptions;
     this.hooks = requestProcessorOptions.hooks;
+    if (requestProcessorOptions.rateLimit) {
+      const { requests, windowMs, perEndpoint } = requestProcessorOptions.rateLimit;
+      this.limiter = new RateLimiter(requests, windowMs);
+      this.limitPerEndpoint = perEndpoint === true;
+    }
     if (requestProcessorOptions.handlerTimeoutMs) {
       this.handlerDeadlines = new DeadlineTracker(requestProcessorOptions.handlerTimeoutMs);
     }
@@ -712,6 +723,45 @@ export class RequestProcessor {
   }
 
   /**
+   * Counts the request for its IP address and returns 0, or the seconds to wait when it is over the
+   * limit: the limit of its route when the route has one (false: none), otherwise the server's.
+   * Requests that match no route (404, 405, the docs) share one counter per address under perEndpoint.
+   */
+  private overLimit(route: Route<any> | undefined, ip: string): number {
+    const own = route?.limiter;
+    if (own === false) {
+      return 0;
+    }
+    if (own !== undefined) {
+      return own.hit(rateLimitClient(ip));
+    }
+    const server: RateLimiter | undefined = this.limiter;
+    if (server === undefined) {
+      return 0;
+    }
+    return server.hit(this.limitPerEndpoint ? rateLimitClient(ip) + (route?.limitKey ?? '|') : rateLimitClient(ip));
+  }
+
+  private tooManyRequests(
+    res: ServerResponse,
+    request: Request | undefined,
+    routeHooks: CompiledHooks | undefined,
+    retryAfter: number,
+    backgroundHeaders: Record<string, string> | undefined,
+    label: string,
+  ): void | Promise<void> {
+    return this.sendError(
+      res,
+      request,
+      routeHooks,
+      { statusCode: 429, message: 'Too Many Requests' },
+      backgroundHeaders,
+      label,
+      { 'Retry-After': String(retryAfter) },
+    );
+  }
+
+  /**
    * The beforeHandler hooks, the server's first and then the route's, and then the handler: one
    * promise, so handlerTimeoutMs covers the hooks and the handler together. A hook that returns a
    * response answers the request and the handler is not called.
@@ -876,6 +926,13 @@ export class RequestProcessor {
           enableCors && (pathname === this.swaggerJsonPath || swaggerFile)
             ? this.corsHeaders(undefined, origin)
             : undefined;
+        if (this.limiter !== undefined && (pathname === this.swaggerJsonPath || swaggerFile)) {
+          // the docs are requests like any other for the server's limit
+          const retryAfter: number = this.overLimit(undefined, ip);
+          if (retryAfter) {
+            return this.tooManyRequests(res, known, undefined, retryAfter, docsHeaders, label);
+          }
+        }
         if (pathname === this.swaggerJsonPath) {
           return this.respond(
             res,
@@ -928,6 +985,13 @@ export class RequestProcessor {
         backgroundHeaders = this.corsHeaders(route?.allowedMethods, origin);
       }
       if (!route) {
+        if (this.limiter !== undefined) {
+          // before 404 and 405: a client trying paths is counted too
+          const retryAfter: number = this.overLimit(undefined, ip);
+          if (retryAfter) {
+            return this.tooManyRequests(res, known, undefined, retryAfter, backgroundHeaders, label);
+          }
+        }
         // the path exists for other methods: 405 with the methods it does accept (RFC 9110 15.5.6)
         const allowed: HttpMethod[] = router.methodsFor(uri);
         if (allowed.length) {
@@ -1000,6 +1064,13 @@ export class RequestProcessor {
           } else if (routeHooks.onFinished !== undefined) {
             exchange = { request, startedAt, routeHooks };
             this.watch(res, exchange);
+          }
+        }
+        if (route.limiter !== undefined || this.limiter !== undefined) {
+          // before authentication and before the body is read: a request over the limit costs nothing more
+          const retryAfter: number = this.overLimit(route, ip);
+          if (retryAfter) {
+            return this.tooManyRequests(res, request, routeHooks, retryAfter, backgroundHeaders, label);
           }
         }
         const stage: BodyStage = bodyStage(context);

@@ -13,4 +13,12 @@ export type Route<T> = {
   info?: RouteInfo;
   // Context.hooks, checked and as lists; undefined for a route without hooks
   hooks?: CompiledHooks;
+  // Context.rateLimit: the route's own counters, false for a route without a limit, undefined for
+  // one under the server's limit
+  limiter?: RouteLimiter | false;
+  // what tells this route from the others in a key of the server's limit (perEndpoint)
+  limitKey?: string;
 };
+
+/** The counters of a route's own limit (a RateLimiter). */
+export type RouteLimiter = { hit: (key: string, now?: number) => number };

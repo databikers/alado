@@ -16,7 +16,7 @@ import { AladoServerOptions, ServerLifecycle } from '@options';
 import { AladoServerLogger, Context, Response } from '@dto';
 import { Router } from '@router';
 import { httpServerFactory } from '@factory';
-import { clearRoutePath, compileHooks, resolveSecurityHeaders, validateAladoOptions } from '@helper';
+import { clearRoutePath, compileHooks, compileRateLimit, resolveSecurityHeaders, validateAladoOptions } from '@helper';
 
 /**
  * The headers added to every response: `securityHeaders` (if any) with `headers` over them, names
@@ -56,6 +56,8 @@ export class AladoServer {
       options.openApiDoc.route = `${clearRoutePath(options.openApiDoc.route)}`;
     }
     this.logger = options.logger || (console as AladoServerLogger);
+    // checked here: a limit that cannot work fails at startup, not on the first request
+    const rateLimit = compileRateLimit(options.rateLimit, 'AladoServerOptions.rateLimit') || undefined;
     // a deep copy: a shallow one would share `paths` and `components` with every other instance in
     // the process, so one server's swagger.json would list the routes of all of them
     this.openApiDocObject = { ...structuredClone(defaultOpenApiDocObject), info: options.openApiDoc?.info || {} };
@@ -74,6 +76,7 @@ export class AladoServer {
         openApiDoc: options.openApiDoc,
         logger: this.logger,
         caseSensitiveRoutes: options.caseSensitiveRoutes ?? true,
+        rateLimited: rateLimit !== undefined,
       },
       this.openApiDocObject,
     );
@@ -104,6 +107,7 @@ export class AladoServer {
         lifecycle: this.lifecycle,
         // checked here: a hook that is not a function fails at startup, not on the first request
         hooks: compileHooks(options.hooks, 'AladoServerOptions.hooks'),
+        rateLimit,
       },
       options.serverOptions,
       options.ssl,

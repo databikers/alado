@@ -1,6 +1,6 @@
 import { Router } from '@router';
 import { OpenApiDoc } from './open-api-doc';
-import { AladoServerLogger, CompiledHooks } from '@dto';
+import { AladoServerLogger, CompiledHooks, RateLimit } from '@dto';
 import { ParsingOptions } from './parsing-options';
 
 export type RequestProcessorOptions = {
@@ -19,6 +19,8 @@ export type RequestProcessorOptions = {
   lifecycle?: ServerLifecycle;
   // the server's hooks, checked and as lists; undefined without hooks
   hooks?: CompiledHooks;
+  // the server's limit, checked; undefined without one
+  rateLimit?: RateLimit;
 };
 
 export type ServerLifecycle = { stopping: boolean };

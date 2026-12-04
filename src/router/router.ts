@@ -4,6 +4,7 @@ import {
   AladoServerLogger,
   CompiledHooks,
   Context,
+  RateLimit,
   Request,
   Response,
   Route,
@@ -22,6 +23,8 @@ import {
   normalizeRequiredFields,
   compileHooks,
   routeHookNames,
+  compileRateLimit,
+  RateLimiter,
   validateContext,
   safeLog,
 } from '@helper';
@@ -189,6 +192,7 @@ export class Router {
     this.options = {
       cors: options.cors,
       openApiDoc: options.openApiDoc,
+      rateLimited: options.rateLimited,
     };
     this.caseSensitive = options.caseSensitiveRoutes !== false;
     this.regExpFlags = this.caseSensitive ? '' : 'i';
@@ -203,6 +207,7 @@ export class Router {
     handler: (request: Request) => Response<any> | Promise<Response<any>>,
   ) {
     let routeHooks: CompiledHooks | undefined;
+    let routeLimit: RateLimit | false | undefined;
     try {
       if (!httpMethods.includes(method)) {
         throw new Error(`Method should be on of ${httpMethods.join(', ')}`);
@@ -258,6 +263,7 @@ export class Router {
 
       validateContext(context, this.options.openApiDoc?.enable);
       routeHooks = compileHooks(context.hooks, 'Context.hooks', routeHookNames);
+      routeLimit = compileRateLimit(context.rateLimit, 'Context.rateLimit', true);
 
       // the body of these methods is never read: a declaration that needs it could never be satisfied
       if (!bodyMethods.has(method)) {
@@ -300,6 +306,12 @@ export class Router {
 
     if (this.options.openApiDoc?.enable && !context?.options?.isHidden) {
       openApiDocFactory(openApiMethod, openApiRoute, context, this.openApiDocObject);
+      // a route under a limit, its own or the server's, may answer 429
+      if (routeLimit || (routeLimit === undefined && this.options.rateLimited)) {
+        this.openApiDocObject.paths[openApiRoute][openApiMethod].responses['429'] = {
+          $ref: '#/components/responses/429',
+        };
+      }
     }
 
     // after the OpenAPI doc is built (it keeps the declared spelling); once here, not per request
@@ -355,6 +367,11 @@ export class Router {
     this.revision++;
     const info: RouteInfo = { method, path: cleanUri || '/' };
     const data: Route<any> = { route: routeRegEx, path: pathData, context, handler, optionsDataKey, info };
+    // one per registered route: its number tells it from the others in the server's perEndpoint keys
+    data.limitKey = `|${this.revision}`;
+    if (routeLimit !== undefined) {
+      data.limiter = routeLimit === false ? false : new RateLimiter(routeLimit.requests, routeLimit.windowMs);
+    }
     if (routeHooks !== undefined) {
       data.hooks = routeHooks;
       this.timed = this.timed || routeHooks.onFinished !== undefined;
@@ -509,6 +526,8 @@ export class Router {
       optionsDataKey: data.optionsDataKey,
       info: data.info,
       hooks: data.hooks,
+      limiter: data.limiter,
+      limitKey: data.limitKey,
       allowedMethods: this.options.cors?.allowedMethods?.get(data.optionsDataKey as string),
     };
   }

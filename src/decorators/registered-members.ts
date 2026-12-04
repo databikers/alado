@@ -29,6 +29,7 @@ const howToCombine: Record<string, string> = {
     'list every rule in one @accessControl: @accessControl([a, b]) for all of them, @accessControl(a, b) for any',
   defineRequest: 'declare every request part in one @defineRequest({ headers, path, query, body, files })',
   defineResponse: 'a method has one response definition',
+  rateLimit: 'a route has one limit',
   hooks: 'pass every hook to one @hooks({ beforeHandler, beforeSend, onFinished }), a list for several of one kind',
 };
 

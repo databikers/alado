@@ -1,5 +1,5 @@
 import { ServerOptions } from 'http';
-import { AladoServerLogger, Hooks } from '@dto';
+import { AladoServerLogger, Hooks, RateLimit } from '@dto';
 import { OpenApiDoc } from './open-api-doc';
 import { CorsOptions } from './cors-options';
 import { ParsingOptions } from './parsing-options';
@@ -33,6 +33,10 @@ export type AladoServerOptions = {
   // functions run for every request at fixed points: onRequest (before routing), beforeHandler,
   // beforeSend and onFinished; a route adds its own with Context.hooks or @hooks
   hooks?: Hooks;
+  // at most `requests` requests from one IP address per `windowMs`, for the whole API or with
+  // perEndpoint for each endpoint; over it a request gets 429. A route sets its own with
+  // Context.rateLimit or @rateLimit. In memory, so every process counts for itself
+  rateLimit?: RateLimit;
 };
 
 export type SecurityHeadersOption = boolean | Record<string, string | false>;

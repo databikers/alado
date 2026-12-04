@@ -1,5 +1,12 @@
 import { AladoServer } from '@alado';
-import { ContextAccessControl, ContextAuth, FilePropertyDefinition, PropertyDefinition, RouteHooks } from '@dto';
+import {
+  ContextAccessControl,
+  ContextAuth,
+  FilePropertyDefinition,
+  PropertyDefinition,
+  RouteHooks,
+  RouteRateLimit,
+} from '@dto';
 
 export type InjectorOptions = {
   appMapping: Record<string, AladoServer>;
@@ -7,6 +14,7 @@ export type InjectorOptions = {
   authMapping: Record<string, ContextAuth>;
   accessControlMapping: Record<string, ContextAccessControl>;
   hooksMapping: Record<string, RouteHooks>;
+  rateLimitMapping: Record<string, RouteRateLimit>;
   requestMapping: Record<string, Record<string, Record<string, PropertyDefinition | FilePropertyDefinition>>>;
   responseMapping: Record<string, any>;
   controllers: Record<string, Object>;

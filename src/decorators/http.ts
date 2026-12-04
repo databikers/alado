@@ -31,6 +31,8 @@ function callHttpMethod(httpMethod: HttpMethod, path: string, options: HttpDecor
           auth: injector.injected.authMapping[key] || undefined,
           accessControl: injector.injected.accessControlMapping[key] || undefined,
           hooks: injector.injected.hooksMapping[key] || undefined,
+          // ?? and not ||: false (no limit for this route) is a value
+          rateLimit: injector.injected.rateLimitMapping[key] ?? undefined,
           options: {
             allowUnknownFields: false,
             rawBody: options.rawBody || false,

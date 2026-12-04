@@ -24,6 +24,8 @@ export {
   OnFinishedHook,
   FinishedInfo,
   RouteInfo,
+  RateLimit,
+  RouteRateLimit,
 } from '@dto';
 export {
   AladoServerOptions,
@@ -49,6 +51,7 @@ export {
   allOf,
   accessControl,
   hooks,
+  rateLimit,
   get,
   query,
   del,
