@@ -212,7 +212,7 @@ app.start((error) => (error ? console.error('Cannot start', error) : console.log
 app.stop(() => console.log('Stopped'));
 ```
 
-The `start()` callback is called once: without an argument when the server listens, with the error when it cannot (`EADDRINUSE`, `EACCES`). Without a callback such an error is emitted by the returned `http.Server`. The `stop()` callback is always called, also when the server was not listening.
+The `start()` callback is called once: without an argument when the server listens, with the error when it cannot (`EADDRINUSE`, `EACCES`). Without a callback such an error is emitted by the returned `http.Server`. The `stop()` callback is always called, also when the server was not listening. Requests that are still running when `stop()` is called are answered first, with `Connection: close`: their connections are not kept alive, so `stop()` returns as soon as the last of them is answered (before 3.11.1 it waited for `keepAliveTimeout` after each of them, 5 seconds by default and as long as the value set for a load balancer).
 
 ### Passing options to controller constructors
 
