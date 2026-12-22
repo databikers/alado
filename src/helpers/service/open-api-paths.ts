@@ -14,7 +14,9 @@ let fileNames: Set<string> | undefined;
 
 export function swaggerUiAssetPath(): string {
   if (assetPath === undefined) {
-    assetPath = require('swagger-ui-dist').absolutePath() as string;
+    // not require('swagger-ui-dist'): that runs Swagger UI's whole browser bundle (about 40 MB of memory
+    // and 100 ms at every start), only to learn where its files are
+    assetPath = require('swagger-ui-dist/absolute-path.js')() as string;
   }
   return assetPath;
 }
