@@ -402,6 +402,9 @@ function validatePropertyDefinition(propertyDefinition: PropertyDefinition, name
   }
 }
 
+// type/subtype (RFC 6838 4.2)
+const mediaTypeRegExp: RegExp = /^[a-z0-9][\w!#$&^.+-]*\/[a-z0-9][\w!#$&^.+-]*$/i;
+
 function validateFilePropertyDefinition(filePropertyDefinition: FilePropertyDefinition) {
   const { required, mimetypes, maxSize, mimetypeError, maxSizeError, requiredError, verifyContent } =
     filePropertyDefinition;
@@ -412,6 +415,15 @@ function validateFilePropertyDefinition(filePropertyDefinition: FilePropertyDefi
 
   if (!Array.isArray(mimetypes) || mimetypes.some((item) => !item || typeof item !== 'string')) {
     throw new Error(`FilePropertyDefinition.mimetypes should be an array of string`);
+  }
+
+  // compared with the media type of the file as text: anything else would refuse every file
+  const unusable: string | undefined = mimetypes.find((item) => !mediaTypeRegExp.test(item));
+  if (unusable !== undefined) {
+    throw new Error(
+      `FilePropertyDefinition.mimetypes: "${unusable}" is not a media type such as image/png ` +
+        `(no wildcards and no parameters: list each type)`,
+    );
   }
 
   if (typeof maxSize !== 'number' || maxSize <= 0) {
