@@ -48,8 +48,12 @@ function callHttpMethod(httpMethod: HttpMethod, path: string, options: HttpDecor
           response: injector.injected.responseMapping[key] || {},
         },
         // `instance` is the prototype; call on the constructed controller so
-        // properties set in its constructor (injected services, options) exist
-        (request: any) => instance[method].call(controllerInstances.get(instance) ?? instance, request),
+        // properties set in its constructor (injected services, options) exist, and the method of
+        // that controller: a class that extends this one may override it
+        (request: any) => {
+          const controller: any = controllerInstances.get(instance) ?? instance;
+          return controller[method](request);
+        },
       );
     };
     if (app) {
