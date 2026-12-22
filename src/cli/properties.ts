@@ -83,6 +83,39 @@ function parseType(spec: string, raw: string): Pick<PropertySpec, 'type' | 'valu
   );
 }
 
+// a name TypeScript takes without quotes
+const identifier: RegExp = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+// not a field name in a class, or removed from every request body (they could reach a prototype)
+const refusedNames: Set<string> = new Set([
+  'constructor',
+  'prototype',
+  '__proto__',
+  '__defineGetter__',
+  '__defineSetter__',
+]);
+
+/**
+ * The name as given: it is what clients send, so `user_name`, `userID` and `_id` stay what they are.
+ * Only one that cannot be a property without quotes ("user-name") becomes camel case.
+ */
+function propertyName(rawName: string): string {
+  const name: string = identifier.test(rawName) ? rawName : camelCase(rawName);
+  if (refusedNames.has(name)) {
+    throw new Error(`"${name}" cannot be the name of a property: alado removes such a key from every request`);
+  }
+  return name;
+}
+
+// `created_at` and `homepageURL` say the same about their type as `createdAt` and `homepageUrl`
+function nameForType(name: string): string {
+  const letters: string = name.replace(/^[_$]+|[_$]+$/g, '');
+  try {
+    return camelCase(letters);
+  } catch {
+    return letters;
+  }
+}
+
 /**
  * One property of `--properties`: `name`, `name:type`, with `!` at the end of the name or of the spec
  * for a required property (`email!`, `age:integer!`). A name without a type gets one from the name
@@ -101,9 +134,9 @@ export function parseProperty(spec: string): PropertySpec {
     required = true;
     rawName = rawName.slice(0, -1);
   }
-  const name: string = camelCase(rawName);
+  const name: string = propertyName(rawName);
   if (colon === -1) {
-    return { name, type: inferType(name), required, values: [], inferred: true };
+    return { name, type: inferType(nameForType(name)), required, values: [], inferred: true };
   }
   return { name, required, inferred: false, ...parseType(spec, rest.slice(colon + 1)) };
 }

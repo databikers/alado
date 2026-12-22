@@ -103,7 +103,7 @@ What is generated does nothing until you implement it:
 - A module's controller has `GET /<module>`, `GET /<module>/:id`, `QUERY /<module>/:id`, `POST /<module>`, `PUT /<module>/:id`, `PATCH /<module>/:id` and `DELETE /<module>/:id`; each answers `501 Not implemented`. The `:id` routes take the module's id DTO (`--id=uuid`, the default, `objectId`, `integer` or `string`). Add a body DTO to `@defineRequest` of the routes that read one.
 - An auth strategy's handler returns `undefined`, so every request gets its `401`; an access control's handler returns `false`, so every request gets its `403`.
 
-DTO properties are `name`, `name:type`, with `!` for a required one (`email!`, `age:integer!`):
+DTO properties are `name`, `name:type`, with `!` for a required one (`email!`, `age:integer!`). A name is kept as you give it (`user_name`, `userID`, `_id`); only one that is no TypeScript identifier becomes camel case (`user-name`):
 
 | Type                               | Validator                                                                                                                                         | Initial value              |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
