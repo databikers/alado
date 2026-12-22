@@ -1,5 +1,12 @@
 import { Context, RequestAuthentication } from '@dto';
-import { accessControlRules, authAlternatives, docObjectSetter, isOpenApiDocObject, schemaOfValidator } from '@helper';
+import {
+  accessControlRules,
+  authAlternatives,
+  docObjectSetter,
+  isOpenApiDocObject,
+  jsonValue,
+  schemaOfValidator,
+} from '@helper';
 
 // media types whose body is described property by property (the media type without parameters)
 function isStructured(mediaType: string): boolean {
@@ -71,6 +78,29 @@ function responseSchemaName(
   return name;
 }
 
+// `body: []`, the usual example of a list, says nothing about its items
+const isEmptySchema = (schema: any): boolean =>
+  schema?.type === 'object' && Object.keys(schema).length === 2 && Object.keys(schema.properties ?? {}).length === 0;
+
+const schemaToKeep = (known: any, schema: any): any => (known !== undefined && isEmptySchema(schema) ? known : schema);
+
+/**
+ * Routes that name the same entity share its schema. One that describes something else under that name
+ * (or under "Error", the schema of every error response) replaced it for all of them: it gets a suffix,
+ * User_2, as generated names do.
+ */
+function entitySchemaName(schemas: Record<string, any>, entity: string, schema: any): string {
+  const text: string = JSON.stringify(schema, jsonValue);
+  let name: string = entity;
+  for (let n: number = 2; schemas[name] !== undefined; n++) {
+    if (isEmptySchema(schema) || isEmptySchema(schemas[name]) || JSON.stringify(schemas[name], jsonValue) === text) {
+      break;
+    }
+    name = `${entity}_${n}`;
+  }
+  return name;
+}
+
 function documentResponse(openApiMethod: string, openApiRoute: string, context: Context<any>, openApiDocObject: any) {
   const { statusCode, headers, body, description, title, entity } = context.response;
   const declaredType: string | undefined = headers
@@ -96,8 +126,9 @@ function documentResponse(openApiMethod: string, openApiRoute: string, context: 
       } else {
         schema = { example: '' };
       }
-      const name: string = responseSchemaName(openApiDocObject, openApiMethod, openApiRoute, statusCode, entity);
-      openApiDocObject.components.schemas[name] = schema;
+      const given: string = responseSchemaName(openApiDocObject, openApiMethod, openApiRoute, statusCode, entity);
+      const name: string = entity ? entitySchemaName(openApiDocObject.components.schemas, given, schema) : given;
+      openApiDocObject.components.schemas[name] = schemaToKeep(openApiDocObject.components.schemas[name], schema);
       const ref: any = { $ref: `#/components/schemas/${name}` };
       response.content = {
         [contentType]: {
