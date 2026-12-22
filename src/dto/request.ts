@@ -33,7 +33,8 @@ export interface Request {
   method?: HttpMethod;
   url?: string;
   auth?: Record<string, any>;
-  path?: Record<string, string>;
+  // text as it was sent, or what the validator (number(), bigint()) and the transform of a field made of it
+  path?: Record<string, any>;
   headers?: IncomingHttpHeaders;
   query?: Record<string, any>;
   body?: Record<string, any>;
