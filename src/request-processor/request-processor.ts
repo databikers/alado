@@ -67,6 +67,18 @@ export function resolveSwaggerUiFile(pathname: string, docsRoute: string): strin
   return name !== undefined && swaggerUiFileNames().has(name) ? name : undefined;
 }
 
+function decodedPath(path: string): string {
+  if (path.indexOf('%') === -1) {
+    return path;
+  }
+  try {
+    // decodeURI leaves "%2F" as it is
+    return decodeURI(path);
+  } catch {
+    return path;
+  }
+}
+
 const htmlAttribute = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -1278,7 +1290,8 @@ export class RequestProcessor {
       }
       // Process Open API routes (HEAD as GET: same status and headers, the body is not sent)
       if (openApiDoc?.enable && (method === HttpMethod.GET || method === HttpMethod.HEAD)) {
-        const pathname: string = uri;
+        // decoded: a docs route such as "/api docs" is requested as "/api%20docs"
+        const pathname: string = decodedPath(uri);
         const swaggerFile: string | undefined =
           pathname === this.swaggerJsonPath ? undefined : resolveSwaggerUiFile(pathname, openApiDoc.route as string);
         // the docs are part of the API for a browser on another origin (a hosted Swagger UI, a client

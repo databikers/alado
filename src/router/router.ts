@@ -73,6 +73,21 @@ function splitPath(cleanPath: string): string[] {
 }
 
 /**
+ * The literal child of a node for a segment: as it was sent, then decoded, so that "/my file",
+ * "/café" and "/~u" are found under the URLs clients send for them ("/my%20file", "/caf%C3%A9") and
+ * under any other valid spelling ("/%7Eu"; RFC 3986 6.2.2.2). A "%2F" never makes a path separator:
+ * no registered segment holds a "/".
+ */
+function literalChild(node: TrieNode, segment: string, key: string, lowerCase: boolean): TrieNode | undefined {
+  const child: TrieNode | undefined = node.statics?.get(key);
+  if (child !== undefined || node.statics === null || segment.indexOf('%') === -1) {
+    return child;
+  }
+  const decoded: string | undefined = decodePathParam(segment);
+  return decoded === undefined ? undefined : node.statics.get(lowerCase ? decoded.toLowerCase() : decoded);
+}
+
+/**
  * Depth-first search for the route matching the rest of `path` from `start` (just after a '/'):
  * the literal child first, then param children; `values` collects param values on the way down
  * and is unwound on backtracking. Segments are read in place, so a lookup allocates nothing but
@@ -89,7 +104,7 @@ function findRoute(node: TrieNode, path: string, start: number, lowerCase: boole
   const segment: string = path.slice(start, end);
   const key: string = lowerCase ? segment.toLowerCase() : segment;
   if (node.statics !== null) {
-    const child: TrieNode | undefined = node.statics.get(key);
+    const child: TrieNode | undefined = literalChild(node, segment, key, lowerCase);
     if (child !== undefined) {
       const found: TrieNode | null = findRoute(child, path, end + 1, lowerCase, values);
       if (found !== null) {
@@ -126,7 +141,7 @@ function collectMethods(node: TrieNode, path: string, start: number, lowerCase: 
   }
   const segment: string = path.slice(start, end);
   const key: string = lowerCase ? segment.toLowerCase() : segment;
-  const child: TrieNode | undefined = node.statics?.get(key);
+  const child: TrieNode | undefined = literalChild(node, segment, key, lowerCase);
   if (child !== undefined) {
     collectMethods(child, path, end + 1, lowerCase, found);
   }
