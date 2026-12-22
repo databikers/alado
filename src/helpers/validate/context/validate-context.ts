@@ -181,6 +181,12 @@ function validateAccessControlRule(rule: any, name: string) {
  */
 function validateAccessControl(accessControl: unknown) {
   if (Array.isArray(accessControl)) {
+    // the same as an empty group in anyOf, which was refused already
+    if (!accessControl.length) {
+      throw new Error(
+        `Context.accessControl is an empty list of rules: it would allow every request. Leave it out for a route without rules`,
+      );
+    }
     accessControl.forEach((rule: any, i: number) => validateAccessControlRule(rule, `Context.accessControl[${i}]`));
     return;
   }
