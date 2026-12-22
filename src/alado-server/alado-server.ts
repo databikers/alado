@@ -87,6 +87,7 @@ export class AladoServer {
         logger: this.logger,
         caseSensitiveRoutes: options.caseSensitiveRoutes ?? true,
         rateLimited: rateLimit !== undefined,
+        parsing: options.parsing,
       },
       this.openApiDocObject,
     );

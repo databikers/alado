@@ -1,4 +1,5 @@
 import { Context, RequestAuthentication } from '@dto';
+import { ParsingOptions } from '@options';
 import {
   accessControlRules,
   authAlternatives,
@@ -216,11 +217,22 @@ function uniqueOperationId(openApiDocObject: object, operationId: string, owner:
   return id;
 }
 
+// one file, or a list of them where the server accepts several and gives them as an array
+function fileSchema({ repeatedFiles, maxFilesPerField = 1 }: ParsingOptions): any {
+  const file: any = { type: 'string', format: 'binary' };
+  if (repeatedFiles !== 'array' || maxFilesPerField === 1) {
+    return file;
+  }
+  return { type: 'array', items: file, ...(maxFilesPerField ? { maxItems: maxFilesPerField } : {}) };
+}
+
 export function openApiDocFactory(
   openApiMethod: string,
   openApiRoute: string,
   context: Context<any>,
   openApiDocObject: any,
+  // ParsingOptions of the server: whether a file field may hold several files
+  parsing: ParsingOptions = {},
 ) {
   // Docs part
   openApiDocObject.paths[openApiRoute] = openApiDocObject.paths[openApiRoute] || {};
@@ -323,10 +335,7 @@ export function openApiDocFactory(
       },
     };
     for (const param in files) {
-      uploadObject.content['multipart/form-data'].schema.properties[param] = {
-        type: 'string',
-        format: 'binary',
-      };
+      uploadObject.content['multipart/form-data'].schema.properties[param] = fileSchema(parsing);
     }
     if (body) {
       for (const prop in body) {

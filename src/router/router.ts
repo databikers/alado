@@ -213,6 +213,7 @@ export class Router {
       cors: options.cors,
       openApiDoc: options.openApiDoc,
       rateLimited: options.rateLimited,
+      parsing: options.parsing,
     };
     this.caseSensitive = options.caseSensitiveRoutes !== false;
     this.regExpFlags = this.caseSensitive ? '' : 'i';
@@ -326,7 +327,7 @@ export class Router {
 
     if (this.options.openApiDoc?.enable && !context?.options?.isHidden) {
       try {
-        openApiDocFactory(openApiMethod, openApiRoute, context, this.openApiDocObject);
+        openApiDocFactory(openApiMethod, openApiRoute, context, this.openApiDocObject, this.options.parsing);
       } catch (e) {
         // no half-built operation of a route that does not exist
         delete this.openApiDocObject.paths[openApiRoute]?.[openApiMethod];
