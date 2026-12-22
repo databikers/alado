@@ -32,18 +32,20 @@ import {
 const pathVariableRegex = /:([^/]+)/g;
 const pathParamNameRegExp: RegExp = /^[A-Za-z_][\w-]*$/;
 
+export const malformedPathError = { statusCode: 400, message: 'Malformed path parameter' };
+
 /**
  * Path params arrive percent-encoded ("john%20doe"); handlers get the decoded value. Only values
- * containing '%' are decoded, so the common case costs nothing. Malformed encoding is a 400.
+ * containing '%' are decoded, so the common case costs nothing. Malformed encoding gives undefined.
  */
-function decodePathParam(value: string): string {
+function decodePathParam(value: string): string | undefined {
   if (value.indexOf('%') === -1) {
     return value;
   }
   try {
     return decodeURIComponent(value);
   } catch {
-    throw { statusCode: 400, message: 'Malformed path parameter' };
+    return undefined;
   }
 }
 
@@ -417,7 +419,11 @@ export class Router {
   }
 
   parse(method: HttpMethod, uri: string): Route<any> | undefined {
-    return this.match(method, clearRoutePath(uri));
+    const route: Route<any> | undefined = this.match(method, clearRoutePath(uri));
+    if (route?.malformedPath) {
+      throw { ...malformedPathError };
+    }
+    return route;
   }
 
   /**
@@ -472,7 +478,8 @@ export class Router {
    * Param-less routes are one hash lookup. Everything else walks the method's segment trie:
    * at each segment a literal child is tried before param children (longest prefix first),
    * backtracking on a dead end. Every trie node is visited at most once, so the cost depends
-   * on the path, not on how many routes are registered.
+   * on the path, not on how many routes are registered. A malformed parameter is marked in the
+   * result (malformedPath), not thrown: its 400 still needs the CORS headers and the limit of the route.
    */
   match(method: HttpMethod, uri: string): Route<any> | undefined {
     const table = this.staticRoutes.get(method);
@@ -494,10 +501,17 @@ export class Router {
     }
     const names: string[] = node.names as string[];
     const path: Record<string, string> = {};
+    let malformed: boolean = false;
     for (let i: number = 0; i < names.length; i++) {
-      path[names[i]] = decodePathParam(values[i]);
+      const value: string | undefined = decodePathParam(values[i]);
+      malformed = malformed || value === undefined;
+      path[names[i]] = value ?? values[i];
     }
-    return this.toResult(node.route as Route<any>, path);
+    const result: Route<any> = this.toResult(node.route as Route<any>, path);
+    if (malformed) {
+      result.malformedPath = true;
+    }
+    return result;
   }
 
   /**

@@ -47,6 +47,7 @@ import {
   RateLimiter,
   rateLimitClient,
 } from '@helper';
+import { malformedPathError } from '../router/router';
 
 /**
  * Maps a request path (already through clearRoutePath, query string removed) to a Swagger UI
@@ -1456,6 +1457,9 @@ export class RequestProcessor {
           if (retryAfter) {
             return this.tooManyRequests(res, request, routeHooks, retryAfter, backgroundHeaders, label);
           }
+        }
+        if (route.malformedPath) {
+          throw { ...malformedPathError };
         }
         // handlerTimeoutMs covers everything the request waits for after routing except receiving its
         // body (bodyIdleTimeoutMs covers that): an auth handler, an access-control handler or an async

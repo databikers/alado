@@ -8,6 +8,8 @@ export type Route<T> = {
   context: Context<T>;
   handler: (request: Request) => any;
   allowedMethods?: string[];
+  // a path parameter with a malformed percent-encoding: the request is refused with 400
+  malformedPath?: boolean;
   optionsDataKey?: string;
   // one object per registered route, given to every request it answers as request.route
   info?: RouteInfo;
