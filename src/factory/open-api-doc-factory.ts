@@ -1,5 +1,5 @@
 import { Context, RequestAuthentication } from '@dto';
-import { accessControlRules, authAlternatives, docObjectSetter, schemaOfValidator } from '@helper';
+import { accessControlRules, authAlternatives, docObjectSetter, isOpenApiDocObject, schemaOfValidator } from '@helper';
 
 // media types whose body is described property by property (the media type without parameters)
 function isStructured(mediaType: string): boolean {
@@ -86,8 +86,13 @@ function documentResponse(openApiMethod: string, openApiRoute: string, context: 
       const sample: any = Array.isArray(body) ? body[0] : body;
       let schema: any;
       if (isStructured(mediaType)) {
-        schema = { properties: {}, type: 'object' };
-        docObjectSetter(sample, schema);
+        if (isOpenApiDocObject(sample)) {
+          // written by hand, as it may be in any field of an example
+          schema = sample;
+        } else {
+          schema = { properties: {}, type: 'object' };
+          docObjectSetter(sample, schema);
+        }
       } else {
         schema = { example: '' };
       }

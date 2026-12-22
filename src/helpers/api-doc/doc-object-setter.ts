@@ -49,7 +49,7 @@ const schemaKeywords: Set<string> = new Set([
  * data: it names a schema type (or a $ref) and has schema keywords only. `{ type: 'admin', name }`
  * is data that happens to have a field called "type".
  */
-function isOpenApiDocObject(obj: any): boolean {
+export function isOpenApiDocObject(obj: any): boolean {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
     return false;
   }
