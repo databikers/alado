@@ -372,6 +372,9 @@ export function xmlParser(xmlInput: string): XmlObject {
 
     const children: XmlObject = markXmlElement({});
     let textContent = '';
+    // where the CDATA text starts and ends in textContent: only the text around it is trimmed
+    let literalStart: number = -1;
+    let literalEnd: number = -1;
     let sawChildElement: boolean = false;
     let closed: boolean = false;
 
@@ -395,7 +398,11 @@ export function xmlParser(xmlInput: string): XmlObject {
             throw new Error('Unterminated CDATA section');
           }
           // CDATA is literal: no entity decoding
+          if (literalStart === -1) {
+            literalStart = textContent.length;
+          }
           textContent += xml.slice(pos + 9, end);
+          literalEnd = textContent.length;
           pos = end + 3;
           continue;
         }
@@ -422,7 +429,12 @@ export function xmlParser(xmlInput: string): XmlObject {
       throw new Error(`Unclosed element <${rawTagName.length > 64 ? `${rawTagName.slice(0, 64)}...` : rawTagName}>`);
     }
 
-    const trimmedText = textContent.trim();
+    const trimmedText: string =
+      literalStart === -1
+        ? textContent.trim()
+        : textContent.slice(0, literalStart).trimStart() +
+          textContent.slice(literalStart, literalEnd) +
+          textContent.slice(literalEnd).trimEnd();
 
     if (sawChildElement) {
       children['@ns'] = namespaceUri as unknown as string;
