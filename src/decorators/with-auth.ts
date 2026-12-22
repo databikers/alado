@@ -13,6 +13,19 @@ import { assertDeclaredOnce, assertNotRegistered } from './registered-members';
  */
 export function withAuth(...alternatives: AuthAlternative[]) {
   initializeInjector();
+  // an import cycle gives undefined where the strategy is meant to be: the route was registered without
+  // any authentication, open to every request. Refused where the decorator is written
+  alternatives.forEach((alternative: unknown, i: number) => {
+    const missing: boolean = Array.isArray(alternative)
+      ? alternative.some((strategy: unknown) => !strategy)
+      : !alternative;
+    if (missing) {
+      throw new Error(
+        `@withAuth: argument ${i + 1} ${Array.isArray(alternative) ? 'has a strategy that' : 'is a strategy that'} is ` +
+          `not defined (an import cycle, or a name the module does not export?): the route would have no authentication`,
+      );
+    }
+  });
   return function (...args: any[]) {
     const [
       controller,
