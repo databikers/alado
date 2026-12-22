@@ -156,6 +156,8 @@ function collectMethods(node: TrieNode, path: string, start: number, lowerCase: 
   }
 }
 
+const hasOperations = (path: object | undefined): boolean => path !== undefined && Object.keys(path).length > 0;
+
 type RouterUseArgs =
   | [
       HttpMethod,
@@ -303,8 +305,6 @@ export class Router {
       safeLog(this.logger, 'log', `Detected an error during the defining route ${method} ${uri}`);
       throw e;
     }
-    this.registeredShapes.set(`${method} ${this.routeShape(clearRoutePath(uri))}`, clearRoutePath(uri));
-
     const pathData: any = {};
     const openApiMethod: string = method.toLowerCase();
 
@@ -325,7 +325,17 @@ export class Router {
     normalizeRequiredFields(context);
 
     if (this.options.openApiDoc?.enable && !context?.options?.isHidden) {
-      openApiDocFactory(openApiMethod, openApiRoute, context, this.openApiDocObject);
+      try {
+        openApiDocFactory(openApiMethod, openApiRoute, context, this.openApiDocObject);
+      } catch (e) {
+        // no half-built operation of a route that does not exist
+        delete this.openApiDocObject.paths[openApiRoute]?.[openApiMethod];
+        if (!hasOperations(this.openApiDocObject.paths[openApiRoute])) {
+          delete this.openApiDocObject.paths[openApiRoute];
+        }
+        safeLog(this.logger, 'log', `Detected an error during the defining route ${method} ${uri}`);
+        throw e;
+      }
       // a route under a limit, its own or the server's, may answer 429
       if (routeLimit || (routeLimit === undefined && this.options.rateLimited)) {
         this.openApiDocObject.paths[openApiRoute][openApiMethod].responses['429'] = {
@@ -333,6 +343,9 @@ export class Router {
         };
       }
     }
+
+    // only now is the path taken: a registration that failed above can be repeated once it is corrected
+    this.registeredShapes.set(`${method} ${this.routeShape(cleanUri)}`, cleanUri);
 
     // after the OpenAPI doc is built (it keeps the declared spelling); once here, not per request
     normalizeHeaderNames(context);
