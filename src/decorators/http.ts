@@ -7,6 +7,14 @@ import { memberKey } from './class-key';
 import { ControllerInstances, controllerInstances } from './controller-instances';
 import { markRegistered } from './registered-members';
 
+/** A route declared before its application exists, with what tells whether a subclass declares it again. */
+export type PendingRoute = ((app: AladoServer) => void) & {
+  target: object;
+  member: string;
+  httpMethod: HttpMethod;
+  path: string;
+};
+
 // prototypes of the classes that declare a route
 export const routedPrototypes: WeakSet<object> = new WeakSet<object>();
 
@@ -74,7 +82,8 @@ function callHttpMethod(httpMethod: HttpMethod, path: string, options: HttpDecor
       fn(app);
     } else {
       injector.injected.shadowAppMapping[appId] = injector.injected.shadowAppMapping[appId] || [];
-      injector.injected.shadowAppMapping[appId].push(fn);
+      const pending: PendingRoute = Object.assign(fn, { target: instance, member: method, httpMethod, path });
+      injector.injected.shadowAppMapping[appId].push(pending);
     }
   };
 }
