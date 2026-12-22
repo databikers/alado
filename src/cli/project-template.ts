@@ -35,7 +35,9 @@ const scripts: Record<string, string> = {
   eslint: 'eslint src',
   'check-format': 'prettier . --check',
   format: 'prettier . --write',
-  prepare: 'husky',
+  // `npm ci --omit=dev` (production, Docker) runs it without husky installed: that must not fail.
+  // `exit 0` and not `true`: npm runs scripts with cmd.exe on Windows
+  prepare: 'husky || exit 0',
 };
 
 /**
