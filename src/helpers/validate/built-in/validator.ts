@@ -216,16 +216,16 @@ class Validator {
 
   min(n: number): Validator {
     this.lower = lowerOf(this.lower, { value: n, exclusive: false });
-    return this.add((v) => (typeof v === 'string' ? v.length >= n : isNumeric(v) ? v >= n : false));
+    return this.add((v) => (typeof v === 'string' || Array.isArray(v) ? v.length >= n : isNumeric(v) ? v >= n : false));
   }
   max(n: number): Validator {
     this.upper = upperOf(this.upper, { value: n, exclusive: false });
-    return this.add((v) => (typeof v === 'string' ? v.length <= n : isNumeric(v) ? v <= n : false));
+    return this.add((v) => (typeof v === 'string' || Array.isArray(v) ? v.length <= n : isNumeric(v) ? v <= n : false));
   }
   length(n: number): Validator {
     this.lengthMin = Math.max(this.lengthMin ?? n, n);
     this.lengthMax = Math.min(this.lengthMax ?? n, n);
-    return this.add((v) => typeof v === 'string' && v.length === n);
+    return this.add((v) => (typeof v === 'string' || Array.isArray(v)) && v.length === n);
   }
   regex(pattern: RegExp): Validator {
     // test() on a /g or /y RegExp starts at lastIndex and moves it, so the same valid value would
@@ -454,7 +454,7 @@ class Validator {
   //  Build
 
   /**
-   * The OpenAPI 3.0 schema of the rules. min() and max() bound a string's length or a number,
+   * The OpenAPI 3.0 schema of the rules. min() and max() bound the length of a string or a list, or a number,
    * depending on the type, so they are resolved here, whatever order the chain was written in.
    */
   private builtSchema(): ValidatorSchema {
@@ -464,18 +464,31 @@ class Validator {
     if (schema.nullable && schema.enum && !schema.enum.includes(null)) {
       schema.enum.push(null);
     }
-    if (type === 'string') {
+    if (type === 'string' || type === 'array') {
       const min: number | undefined =
         this.lower || this.lengthMin !== undefined ? Math.max(this.lower?.value ?? 0, this.lengthMin ?? 0) : undefined;
       const max: number | undefined =
         this.upper || this.lengthMax !== undefined
           ? Math.min(this.upper?.value ?? Infinity, this.lengthMax ?? Infinity)
           : undefined;
+      const [
+        minKey,
+        maxKey,
+      ] =
+        type === 'string'
+          ? [
+              'minLength',
+              'maxLength',
+            ]
+          : [
+              'minItems',
+              'maxItems',
+            ];
       if (min !== undefined) {
-        schema.minLength = min;
+        schema[minKey] = Math.max(min, schema[minKey] ?? min);
       }
       if (max !== undefined) {
-        schema.maxLength = max;
+        schema[maxKey] = Math.min(max, schema[maxKey] ?? max);
       }
     } else if (type === 'number' || type === 'integer') {
       if (this.lower) {
