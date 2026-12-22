@@ -166,6 +166,18 @@ export function assertHandlerResponse(response: unknown, route: string, source: 
       `${source} of ${route} returned a response with statusCode ${status}: HTTP statuses go from 200 to 599`,
     );
   }
+  const headers: any = (response as Response<any>).headers;
+  if (headers !== undefined && headers !== null) {
+    // the entries of a Map or a Headers are not properties: a Map lost them all without a word, and a
+    // Headers failed on the names of its methods
+    if (typeof headers !== 'object' || Array.isArray(headers) || typeof headers.entries === 'function') {
+      destroyStreamBody((response as Response<any>).body);
+      throw new Error(
+        `${source} of ${route} returned headers that are not a plain object { name: value } ` +
+          `(convert a Headers or a Map with Object.fromEntries(headers))`,
+      );
+    }
+  }
   const body: unknown = (response as Response<any>).body;
   // JSON.stringify gives {} for these: the client would get an empty object instead of the data
   const unsendable: string | undefined =
