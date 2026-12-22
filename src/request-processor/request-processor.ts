@@ -846,10 +846,23 @@ export class RequestProcessor {
         res.end();
         return;
       }
+      // the source closed in the middle, without an error and with the client still there: a cut-off
+      // answer, which is a failure of the server
+      let cutOff: boolean = false;
+      stream.once('close', () => {
+        cutOff = !stream.readableEnded && !res.destroyed && !res.req?.socket?.destroyed;
+      });
       const done = (error?: NodeJS.ErrnoException | null): void => {
         if (error) {
           // the client going away mid-response is not a server failure
-          this.logError(error, error.code === 'ERR_STREAM_PREMATURE_CLOSE' ? 499 : 500, res.req);
+          const clientLeft: boolean = error.code === 'ERR_STREAM_PREMATURE_CLOSE' && !cutOff;
+          this.logError(
+            cutOff && error.code === 'ERR_STREAM_PREMATURE_CLOSE'
+              ? new Error('The stream body of the response closed before its end: the client got a part of it')
+              : error,
+            clientLeft ? 499 : 500,
+            res.req,
+          );
         }
       };
       const steps: Transform[] = [];
