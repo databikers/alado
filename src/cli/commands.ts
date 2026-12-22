@@ -60,7 +60,23 @@ function idType(value: string | undefined): IdType {
   return id as IdType;
 }
 
+// the path of the API docs of a project, from the options file alado init wrote; '/docs' for a new one
+function docsRoute(root: string): string {
+  const file: string = join(root, 'src/config/server.options.ts');
+  const route: string | undefined = existsSync(file)
+    ? /\broute:\s*['"`]([^'"`]*)['"`]/.exec(readFileSync(file, 'utf8'))?.[1]
+    : undefined;
+  return `/${(route ?? '/docs').replace(/^\/+|\/+$/g, '')}`;
+}
+
 function addModule(plan: FilePlan, module: string, id: IdType): void {
+  if (`/${module}` === docsRoute(plan.root)) {
+    // the application would refuse to start: ROUTE_RESERVED_FOR_OPEN_API
+    throw new Error(
+      `GET /${module} is the path of the API docs (openApiDoc.route in src/config/server.options.ts): ` +
+        'give the module another name, or change that route first',
+    );
+  }
   const dir: string = `src/modules/${module}`;
   plan.add(`${dir}/index.ts`, moduleIndexSource(module));
   plan.add(`${dir}/${module}.controller.ts`, controllerSource(module));
