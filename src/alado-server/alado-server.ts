@@ -1,4 +1,6 @@
 import { Server } from 'http';
+import { Server as HttpsServer } from 'https';
+import { Socket } from 'net';
 
 import {
   HttpMethod,
@@ -46,6 +48,8 @@ export class AladoServer {
   private starting: boolean = false;
   // stop() was called and the server has not closed yet: requests that were running are being answered
   private closing: boolean = false;
+  // open connections, for stop(): Node waits for one that has not sent a request
+  private readonly connections: Set<Socket> = new Set();
 
   constructor(serverOptions: AladoServerOptions) {
     // the defaults and the normalised docs route go to a copy: the caller's object was changed in
@@ -118,6 +122,39 @@ export class AladoServer {
       options.serverOptions,
       options.ssl,
     );
+    this.trackConnections();
+  }
+
+  private trackConnections(): void {
+    const track = (socket: Socket): void => {
+      this.connections.add(socket);
+      socket.once('close', () => this.connections.delete(socket));
+    };
+    this.server.on('connection', track);
+    if (this.server instanceof HttpsServer) {
+      // requests come over the TLS socket: the TCP one below it only counts until the handshake is done
+      this.server.on('secureConnection', (secure: Socket & { _parent?: Socket }) => {
+        if (secure._parent) {
+          this.connections.delete(secure._parent);
+        }
+        track(secure);
+      });
+    }
+  }
+
+  /**
+   * Ends the connections without a request: opened ahead by a browser or a health check, or stopped in
+   * the middle of the request headers. server.close() ends only connections that are idle after a
+   * response, and it also stops the timer that would time out the others, so one silent connection kept
+   * stop() from ever finishing. A connection whose request is being answered (Node keeps its response in
+   * _httpMessage) is left alone: it closes after the answer.
+   */
+  private endSilentConnections(): void {
+    for (const socket of this.connections) {
+      if (!(socket as Socket & { _httpMessage?: unknown })._httpMessage) {
+        socket.destroy();
+      }
+    }
   }
 
   public get listening(): boolean {
@@ -224,7 +261,9 @@ export class AladoServer {
       this.server.once('close', () => {
         this.closing = false;
       });
-      return this.server.close(cb);
+      this.server.close(cb);
+      this.endSilentConnections();
+      return this.server;
     }
     if (cb) {
       queueMicrotask(() => cb());
