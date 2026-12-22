@@ -274,6 +274,9 @@ function bytesGuard(): Transform {
 
 function destroyStreamBody(body: any): void {
   if (body !== null && typeof body === 'object' && typeof body.destroy === 'function' && isReadableStream(body)) {
+    // a file stream opens its file on its own: one that is missing (or a source that fails while it is
+    // closed) emits an error after this, and an 'error' nobody listens to ends the process
+    body.on('error', () => undefined);
     body.destroy();
   }
 }
