@@ -115,6 +115,24 @@ export function corsVariesByOrigin(cors: CorsOptions): boolean {
   );
 }
 
+const headerNames: RegExp = /^[\w!#$%&'*+.^`|~-]+$/;
+
+/**
+ * Access-Control-Allow-Headers for a preflight where allowedHeaders has '*' together with
+ * allowedCredentials: browsers then read '*' as a header of that name, so the headers they ask for
+ * are named instead. undefined: what corsStaticHeaders() gives is right as it is.
+ */
+export function corsRequestedHeaders(cors: CorsOptions, requested: string | undefined): string | undefined {
+  if (!requested || !cors.allowedCredentials || !cors.allowedHeaders?.includes('*')) {
+    return undefined;
+  }
+  const names: string[] = requested
+    .split(',')
+    .map((name: string) => name.trim())
+    .filter((name: string) => headerNames.test(name));
+  return names.length ? names.join(', ') : undefined;
+}
+
 /**
  * The CORS headers that do not depend on the request. Empty lists are left out instead of sent as an
  * empty header, and Access-Control-Allow-Credentials goes out only as "true" (the only value browsers

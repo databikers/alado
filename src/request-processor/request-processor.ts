@@ -629,6 +629,28 @@ export function preflightMethods(own: string | undefined, served: readonly strin
   return methods.join(', ');
 }
 
+/**
+ * Access-Control-Expose-Headers of a response with credentials: '*' means a header of that name there,
+ * so nothing was exposed. The headers the response has are named instead. A handler that set the
+ * header itself, without '*', keeps it.
+ */
+function exposeByName(headers: HeaderValues): void {
+  const own: string | undefined = Object.keys(headers).find(
+    (name: string) => name.toLowerCase() === 'access-control-expose-headers',
+  );
+  if (
+    own === undefined ||
+    !String(headers[own])
+      .split(/\s*,\s*/)
+      .includes('*')
+  ) {
+    return;
+  }
+  headers[own] = Object.keys(headers)
+    .filter((name: string) => !/^(access-control-|set-cookie$|vary$)/i.test(name))
+    .join(', ');
+}
+
 export class RequestProcessor {
   private readonly options: RequestProcessorOptions;
 
@@ -650,10 +672,16 @@ export class RequestProcessor {
   // the counters of the server's rate limit; undefined without one
   private readonly limiter?: RateLimiter;
   private readonly limitPerEndpoint: boolean = false;
+  // exposeHeaders has '*' together with allowedCredentials (see exposeByName)
+  private readonly exposesAll: boolean = false;
 
   constructor(requestProcessorOptions: RequestProcessorOptions) {
     this.options = requestProcessorOptions;
     this.hooks = requestProcessorOptions.hooks;
+    if (requestProcessorOptions.enableCors) {
+      const cors = requestProcessorOptions.router.options.cors;
+      this.exposesAll = Boolean(cors.allowedCredentials) && cors.exposeHeaders?.includes('*') === true;
+    }
     if (requestProcessorOptions.rateLimit) {
       const { requests, windowMs, perEndpoint } = requestProcessorOptions.rateLimit;
       this.limiter = new RateLimiter(requests, windowMs);
@@ -811,6 +839,9 @@ export class RequestProcessor {
     // would hold stop() back for keepAliveTimeout after every request that was still running
     if (this.options.lifecycle?.stopping && !res.headersSent) {
       res.setHeader('Connection', 'close');
+    }
+    if (this.exposesAll && backgroundHeaders !== undefined) {
+      exposeByName(headers);
     }
     if (isStreamBody) {
       const expected: number | undefined =

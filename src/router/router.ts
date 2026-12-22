@@ -17,6 +17,7 @@ import {
   bodyReaders,
   clearRoutePath,
   corsAllowOrigin,
+  corsRequestedHeaders,
   corsStaticHeaders,
   isOpenApiPath,
   normalizeHeaderNames,
@@ -367,6 +368,14 @@ export class Router {
               // ?? and not ||: maxAge 0 (no preflight caching) is a valid value
               'Access-Control-Max-Age': Math.round(this.options.cors?.maxAge ?? 86400).toString(10),
             };
+            const requested: string | undefined = corsRequestedHeaders(
+              this.options.cors,
+              request.request?.headers?.['access-control-request-headers'] as string | undefined,
+            );
+            if (requested !== undefined) {
+              headers['Access-Control-Allow-Headers'] = requested;
+              headers.Vary = 'Access-Control-Request-Headers';
+            }
             const allowOrigin: string | undefined = corsAllowOrigin(
               this.options.cors,
               (request.request?.headers?.origin as string | undefined) || undefined,
