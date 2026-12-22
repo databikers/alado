@@ -1576,7 +1576,8 @@ export class RequestProcessor {
             if (rawBody?.get) {
               // multipart: the text is built only if something reads request.rawBody
               Object.defineProperty(request, 'rawBody', rawBody);
-            } else if (r.rawBody) {
+            } else if (r.rawBody || (r.rawBody === '' && !r.rawBodyBytes && context.options?.rawBody)) {
+              // rawBody: true: the text of an empty body is '', which a signature is computed over as well
               request.rawBody = r.rawBody;
             }
             if (r.formBody) {
