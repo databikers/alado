@@ -69,14 +69,11 @@ function validateCors(cors: CorsOptions | undefined) {
     return;
   }
   //maxAge
-  if (
-    Object.prototype.hasOwnProperty.apply(cors, ['allowedCredentials']) &&
-    typeof cors.allowedCredentials !== 'boolean'
-  ) {
+  if (cors.allowedCredentials !== undefined && typeof cors.allowedCredentials !== 'boolean') {
     throw new Error('AladoServerOptions.cors.allowedCredentials should be a boolean');
   }
   if (
-    Object.prototype.hasOwnProperty.apply(cors, ['maxAge']) &&
+    cors.maxAge !== undefined &&
     (typeof cors.maxAge !== 'number' || !Number.isFinite(cors.maxAge) || cors.maxAge < 0)
   ) {
     throw new Error('AladoServerOptions.cors.maxAge should be a positive number');
@@ -84,6 +81,8 @@ function validateCors(cors: CorsOptions | undefined) {
   for (const key in cors) {
     switch (key) {
       case 'allowedOrigin':
+        // undefined stays an error here, unlike the other options: the default is '*', so a variable
+        // that is not set would open the API to every origin
         // a function is checked when it is called: its value can change
         if (typeof cors[key] === 'function') {
           break;
@@ -106,6 +105,9 @@ function validateCors(cors: CorsOptions | undefined) {
         break;
       case 'allowedHeaders':
       case 'exposeHeaders':
+        if (cors[key] === undefined) {
+          break;
+        }
         if (!Array.isArray(cors[key]) || cors[key].some((item) => typeof item !== 'string')) {
           throw new Error(`AladoServerOptions.cors.${key} should be an array of string`);
         }
@@ -202,14 +204,14 @@ function validateLogger(logger: AladoServerLogger | undefined) {
 }
 
 function validateVerbose(options: AladoServerOptions) {
-  if (Object.prototype.hasOwnProperty.apply(options, ['verbose']) && typeof options.verbose !== 'boolean') {
+  if (options.verbose !== undefined && typeof options.verbose !== 'boolean') {
     throw new Error('AladoServerOptions.verbose should be a boolean');
   }
 }
 
 function validateMaxBodySize(options: AladoServerOptions) {
   if (
-    Object.prototype.hasOwnProperty.apply(options, ['maxBodySizeBytes']) &&
+    options.maxBodySizeBytes !== undefined &&
     // NaN would pass a "< 0" test and then count as "no limit"
     (typeof options.maxBodySizeBytes !== 'number' ||
       !Number.isFinite(options.maxBodySizeBytes) ||
