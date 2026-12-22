@@ -436,7 +436,11 @@ export function modulesIndexSource(modules: string[]): string {
   const imports: string = sorted
     .map((module: string) => `import { ${pascalCase(module)}Controller } from './${module}';`)
     .join('\n');
-  const exports: string = sorted.map((module: string) => `export * from './${module}';`).join('\n');
+  // the controllers by name, not `export *`: two modules may have a DTO of the same name (create/user and
+  // create/order), and TypeScript refuses such a file. DTOs are imported from their module ('@/modules/user')
+  const exports: string = sorted.length
+    ? `export { ${sorted.map((module: string) => `${pascalCase(module)}Controller`).join(', ')} };`
+    : '';
   const list: string = sorted.map((module: string) => `  ${pascalCase(module)}Controller,`).join('\n');
   return `// Written by \`alado create module\` from the module folders: changes here are replaced.
 import { InitializeApplicationOptions } from 'alado';
