@@ -896,6 +896,17 @@ export class RequestProcessor {
       stream.removeListener('ready', start);
       fail(error, streamClientError(error));
     };
+    if (stream.destroyed || stream.readableEnded) {
+      // it gives nothing any more: pipeline() ended such a response by dropping its connection, without
+      // a status, and a stream read to its end before went out as an empty 200
+      const reason: Error =
+        (stream as Readable & { errored?: Error | null }).errored ??
+        new Error(
+          `The stream body of the response was ${stream.destroyed ? 'closed' : 'read to its end'} before it was sent`,
+        );
+      fail(reason, res.destroyed ? { statusCode: 499, message: '' } : streamClientError(reason));
+      return;
+    }
     if ((stream as Readable & { pending?: boolean }).pending === true) {
       stream.once('ready', start);
       stream.once('error', failBeforeStart);
