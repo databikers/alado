@@ -6,6 +6,17 @@
  */
 import { STATUS_CODES } from 'http';
 
+// the same symbol in every copy of alado in the process
+const httpErrorBrand: unique symbol = Symbol.for('alado.HttpError') as any;
+
+/**
+ * Whether a thrown value is an HttpError, also one of another copy of alado: a package with its own
+ * dependency on it (another version, a linked workspace) has another class, which instanceof refuses.
+ */
+export function isHttpError(e: any): boolean {
+  return e instanceof HttpError || (e instanceof Error && (e as any)[httpErrorBrand] === true);
+}
+
 export class HttpError extends Error {
   public readonly statusCode: number;
 
@@ -21,3 +32,6 @@ export class HttpError extends Error {
     this.statusCode = statusCode;
   }
 }
+
+// on the prototype, not a field: an HttpError that is logged or serialised looks as before
+Object.defineProperty(HttpError.prototype, httpErrorBrand, { value: true });

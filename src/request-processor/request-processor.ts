@@ -13,7 +13,7 @@ import {
   CompiledHooks,
   Context,
   ContextRequest,
-  HttpError,
+  isHttpError,
   OnFinishedHook,
   Request,
   RequestLogContext,
@@ -108,8 +108,7 @@ function statusOf(e: any): number | undefined {
  */
 export function toClientError(e: any): AladoServerError {
   const statusCode: number | undefined = statusOf(e);
-  const meantForClient: boolean =
-    e instanceof HttpError || (e !== null && typeof e === 'object' && !(e instanceof Error));
+  const meantForClient: boolean = isHttpError(e) || (e !== null && typeof e === 'object' && !(e instanceof Error));
   if (meantForClient && statusCode !== undefined && statusCode >= 400 && statusCode < 600) {
     // `throw { statusCode: 404 }` and new HttpError(404) mean that status: without a message of their
     // own they get its reason phrase, not a 500 or an empty message
