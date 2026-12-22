@@ -103,7 +103,13 @@ type MultipartFile = { name: string; mimetype: string; filename: string; content
 const partNameRegExp: RegExp = /(?:^|[;\s])name="((?:[^"\\]|\\.)*)"/i;
 const partFilenameRegExp: RegExp = /(?:^|[;\s])filename="((?:[^"\\]|\\.)*)"/i;
 
-const unquote = (value: string): string => value.replace(/\\"/g, '"');
+// Browsers write a quote as %22 and line breaks as %0D and %0A, and leave every other character,
+// "%" too, as it is (HTML, multipart/form-data encoding algorithm): only these three are decoded
+const unquote = (value: string): string =>
+  value
+    .replace(/\\"|%22/g, '"')
+    .replace(/%0D/gi, '\r')
+    .replace(/%0A/gi, '\n');
 // filename*=UTF-8''r%C3%A9sum%C3%A9.pdf (RFC 6266 4.3, RFC 8187): the form some clients send for a
 // name outside ASCII, alone or next to filename=
 const partExtendedFilenameRegExp: RegExp = /(?:^|[;\s])filename\*=([^;\r\n]*)/i;
