@@ -1,5 +1,5 @@
 import { Context, RequestAuthentication } from '@dto';
-import { authAlternatives, docObjectSetter, schemaOfValidator } from '@helper';
+import { accessControlRules, authAlternatives, docObjectSetter, schemaOfValidator } from '@helper';
 
 // media types whose body is described property by property (the media type without parameters)
 function isStructured(mediaType: string): boolean {
@@ -340,7 +340,8 @@ type DocumentedError = { statusCode: number; message: string };
 
 /**
  * The error answers alado itself gives for a route, from its declarations: the configured error of
- * every auth strategy that can refuse a request, and of every validated field and file. Without them
+ * every auth strategy that can refuse a request, of every access-control rule, and of every validated
+ * field and file. Without them
  * a generated client only knew the declared success response.
  */
 function errorsOf(context: Context<any>): DocumentedError[] {
@@ -351,6 +352,9 @@ function errorsOf(context: Context<any>): DocumentedError[] {
         errors.push(strategy.error);
       }
     }
+  }
+  for (const { statusCode, message } of accessControlRules(context.accessControl)) {
+    errors.push({ statusCode, message });
   }
   const { headers, query, path, body, files } = context.request || {};
   for (const part of [
