@@ -20,7 +20,7 @@
   - [defineRequest](#definerequest)
   - [defineResponse](#defineresponse)
   - [withAuth](#withauth)
-  - [accessControl](#acesscontrol)
+  - [accessControl](#accesscontrol)
 - [DTOs](#dtos)
   - [validateProperty](#validateproperty)
   - [validation](#validation)
@@ -29,7 +29,7 @@
   - [fileUploadProperty](#fileuploadproperty)
 - [Authentication](#authentication)
 - [XML Body](#xml-request-body)
-- [Access Control](#accesscontrol)
+- [Access Control](#access-control)
 - [File Uploads](#file-uploads)
 - [Hooks](#hooks)
 - [Rate Limiting](#rate-limiting)
@@ -150,7 +150,7 @@ export class UserController {
 ```ts
 // src/main.ts
 import { initializeApplication } from 'alado';
-import { UserController } from './user/user.controller';
+import { UserController } from './modules/user/user.controller';
 
 const app = initializeApplication({
   serverOptions: { port: 3000 },
@@ -502,6 +502,7 @@ export class UserController {
 
   @del('/user/:id', { tags: ['User'] })
   @withAuth(bearerAuth)
+  @defineResponse({ statusCode: 204, title: 'Deleted' })
   @defineRequest({ path: Id })
   async remove(req) {
     return {
@@ -621,7 +622,7 @@ Only a missing value counts as "not provided". A `null` or `""` that is sent goe
 | `length(n)`       | Exact length                                                                                                  |
 | `regex(pattern)`  | Must match RegExp                                                                                             |
 | `email()`         | Valid email format                                                                                            |
-| `uuid()`          | Valid UUID v4                                                                                                 |
+| `uuid()`          | Valid UUID (any version)                                                                                      |
 | `objectId()`      | Valid MongoDB ObjectId (24-char hex)                                                                          |
 | `url(protocols?)` | Valid URL (parsed by `new URL()`) whose protocol is in `protocols` (default `['http', 'https', 'ws', 'wss']`) |
 | `trim()`          | No leading/trailing whitespace                                                                                |
@@ -860,7 +861,7 @@ const isAvailableEmail = validate
 const ok = await isAvailableEmail('new@example.com');
 ```
 
-Rules run sequentially — cheap sync checks short-circuit before any async I/O fires. Inside `.shape()` and `.items()`, field validators run in parallel via `Promise.all`.
+Rules run sequentially — cheap sync checks short-circuit before any async I/O fires. Inside `.shape()`, the validators of the keys run in parallel; `.items()` checks one item after the other and stops at the first that fails.
 
 ---
 
@@ -980,16 +981,24 @@ interface PropertyDefinitionSchema {
 
 ### `transformProperty`
 
-Transforms a property value before it reaches your handler.
+Transforms a property value before it reaches your handler. It runs on a value its validator accepted, so the field needs `@validateProperty` too.
 
 ```ts
-import { transformProperty } from 'alado';
+import { transformProperty, validate, validateProperty } from 'alado';
 
 class QueryDto {
-  @transformProperty((value) => parseInt(value.toString(), 10))
+  @validateProperty({
+    handler: validate.number().integer().positive().build(),
+    error: { statusCode: 400, message: 'Invalid page' },
+  })
+  @transformProperty((page: number) => Math.min(page, 1000))
   page: number = 1;
 
-  @transformProperty((value) => value.trim().toLowerCase())
+  @validateProperty({
+    handler: validate.string().email().build(),
+    error: { statusCode: 400, message: 'Invalid email' },
+  })
+  @transformProperty((email: string) => email.toLowerCase())
   email: string = '';
 }
 ```
