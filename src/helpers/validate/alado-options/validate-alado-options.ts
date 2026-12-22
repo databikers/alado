@@ -292,6 +292,30 @@ function validateHandlerTimeout(options: AladoServerOptions) {
   }
 }
 
+/**
+ * `ssl: { key: process.env.KEY, cert: process.env.CERT }` with the variables not set started an HTTPS
+ * server without a certificate: startup reported success and every connection failed in the handshake.
+ */
+function validateSsl(options: AladoServerOptions) {
+  const ssl = options.ssl as Record<string, unknown> | undefined;
+  if (!ssl || typeof ssl !== 'object') {
+    return;
+  }
+  const empty: string[] = [
+    'key',
+    'cert',
+    'pfx',
+  ].filter((name: string) => name in ssl && !ssl[name]);
+  // the server is created from both (serverOptions may hold the credentials)
+  const all: Record<string, unknown> = { ...ssl, ...(options.serverOptions as object | undefined) };
+  if (empty.length && !all.pfx && !(all.key && all.cert)) {
+    throw new Error(
+      `AladoServerOptions.ssl.${empty[0]} is ${JSON.stringify(ssl[empty[0]]) ?? 'undefined'}: ` +
+        `HTTPS needs key and cert (or pfx); leave ssl out for HTTP`,
+    );
+  }
+}
+
 export function validateAladoOptions(options: AladoServerOptions) {
   const { port, cors, openApiDoc, logger, verbose, maxBodySizeBytes } = options;
   validatePort(port);
@@ -306,4 +330,5 @@ export function validateAladoOptions(options: AladoServerOptions) {
   validateCaseSensitiveRoutes(options);
   validateParsing(options);
   validateHandlerTimeout(options);
+  validateSsl(options);
 }
