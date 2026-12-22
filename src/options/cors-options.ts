@@ -8,9 +8,11 @@ export type CorsOriginList = () => string | string[];
 export type CorsOptions = {
   enable: boolean;
   allowedOrigin?: string | string[] | CorsOriginList;
-  allowedMethods?: Map<any, any>;
   allowedHeaders?: string[];
   exposeHeaders?: string[];
   allowedCredentials?: boolean;
   maxAge?: number;
 };
+
+/** The options as the router keeps them, with the methods it registered per path. */
+export type RouterCorsOptions = CorsOptions & { allowedMethods?: Map<any, any> };

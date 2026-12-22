@@ -48,8 +48,6 @@ const corsKeys: readonly string[] = [
   'exposeHeaders',
   'allowedCredentials',
   'maxAge',
-  // filled in by the server: the methods of each path
-  'allowedMethods',
 ];
 
 function validateCors(cors: CorsOptions | undefined) {
@@ -59,6 +57,11 @@ function validateCors(cors: CorsOptions | undefined) {
   // a name that is not an option was ignored: `allowedOrigins` (for allowedOrigin) left the default,
   // '*', so every origin was allowed while the list written in the options allowed nothing
   for (const key of Object.keys(cors)) {
+    if (key === 'allowedMethods') {
+      throw new Error(
+        'AladoServerOptions.cors.allowedMethods is not an option: a path allows the methods it has routes for',
+      );
+    }
     if (!corsKeys.includes(key)) {
       throw new Error(`AladoServerOptions.cors.${key} is not an option: use ${corsKeys.join(', ')}`);
     }
