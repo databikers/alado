@@ -250,6 +250,28 @@ function lengthGuard(expected: number): Transform {
   });
 }
 
+const isBytes = (chunk: unknown): boolean => typeof chunk === 'string' || chunk instanceof Uint8Array;
+
+const notBytes = (chunk: unknown): Error =>
+  new Error(
+    `The stream body of the response gave ${chunk === null ? 'null' : `a value of type ${typeof chunk}`}, not text or ` +
+      `bytes: turn its items into text first, e.g. with JSON.stringify in a Transform`,
+  );
+
+/** Passes the chunks of an object-mode stream on and fails at one that is not text or bytes. */
+function bytesGuard(): Transform {
+  return new Transform({
+    writableObjectMode: true,
+    transform(chunk: unknown, _encoding: BufferEncoding, done: TransformCallback): void {
+      if (isBytes(chunk)) {
+        done(null, chunk);
+      } else {
+        done(notBytes(chunk));
+      }
+    },
+  });
+}
+
 function destroyStreamBody(body: any): void {
   if (body !== null && typeof body === 'object' && typeof body.destroy === 'function' && isReadableStream(body)) {
     body.destroy();
@@ -767,11 +789,45 @@ export class RequestProcessor {
           this.logError(error, error.code === 'ERR_STREAM_PREMATURE_CLOSE' ? 499 : 500, res.req);
         }
       };
-      if (expectedBytes !== undefined && Number.isSafeInteger(expectedBytes)) {
-        pipeline(stream, lengthGuard(expectedBytes), res, done);
-      } else {
-        pipeline(stream, res, done);
+      const steps: Transform[] = [];
+      if (stream.readableObjectMode) {
+        steps.push(bytesGuard());
       }
+      if (expectedBytes !== undefined && Number.isSafeInteger(expectedBytes)) {
+        steps.push(lengthGuard(expectedBytes));
+      }
+      pipeline(
+        [
+          stream,
+          ...steps,
+          res,
+        ],
+        done,
+      );
+    };
+    // an object-mode stream may give anything: a database cursor gives documents, which res.write()
+    // refuses by throwing outside every try/catch (the process ended on Node 22, the connection was
+    // dropped on later versions). Its first item is looked at before the status line goes out, so a
+    // stream of objects is answered with 500 and logged; an item further on ends the connection
+    const startObjects = (): void => {
+      const gone = (): void => {
+        stream.destroy();
+      };
+      res.once('close', gone);
+      stream.once('readable', () => {
+        stream.removeListener('error', failBeforeStart);
+        res.removeListener('close', gone);
+        const first: unknown = stream.read();
+        if (first !== null) {
+          if (!isBytes(first)) {
+            fail(notBytes(first), { statusCode: 500, message: 'Internal Server Error' });
+            return;
+          }
+          stream.unshift(first);
+        }
+        start();
+      });
+      stream.once('error', failBeforeStart);
     };
     const failBeforeStart = (error: NodeJS.ErrnoException): void => {
       stream.removeListener('ready', start);
@@ -780,6 +836,10 @@ export class RequestProcessor {
     if ((stream as Readable & { pending?: boolean }).pending === true) {
       stream.once('ready', start);
       stream.once('error', failBeforeStart);
+      return;
+    }
+    if (stream.readableObjectMode && res.req?.method !== HttpMethod.HEAD) {
+      startObjects();
       return;
     }
     start();
