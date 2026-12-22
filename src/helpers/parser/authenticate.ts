@@ -37,6 +37,14 @@ type StrategyRefusal = { passed: false; error: AladoServerError; presented: bool
 type StrategyResult = { passed: true; authenticated?: boolean; output?: { value: any } } | StrategyRefusal;
 
 /**
+ * Whether a handler accepted the credentials: null, undefined, false, NaN and '' refuse them, anything
+ * else is what the request is authenticated as. 0 is a user id like any other.
+ */
+function isAccepted(result: unknown): boolean {
+  return Boolean(result) || result === 0 || result === BigInt(0);
+}
+
+/**
  * One strategy. `required` defaults to true. With `required: false` a strategy never refuses:
  * credentials that are missing, invalid or make the handler throw leave it anonymous (nothing at
  * outputProperty). A handler is expected to return null/undefined for credentials it does not accept;
@@ -53,8 +61,9 @@ async function runStrategy(
   // fail closed: only an explicit `required: false` makes authentication optional
   const required: boolean = auth.required !== false;
   const authData: any = getProperty(request, inputProperty);
-  const presented: boolean = Boolean(authData);
-  if (required && !authData) {
+  // 0 in a JSON body is a value the client sent, not a missing one
+  const presented: boolean = authData !== undefined && authData !== null && authData !== '';
+  if (required && !presented) {
     return { passed: false, error, presented };
   }
   if (authData !== undefined && authData !== null) {
@@ -69,10 +78,11 @@ async function runStrategy(
   }
   try {
     const result = await handler.apply(handlerContext || {}, [authData]);
-    if (!result && required) {
+    const accepted: boolean = isAccepted(result);
+    if (!accepted && required) {
       return { passed: false, error, presented };
     }
-    return { passed: true, authenticated: presented && Boolean(result), output: { value: result } };
+    return { passed: true, authenticated: presented && accepted, output: { value: result } };
   } catch (e) {
     onHandlerError?.(e);
     // the configured error, never the exception text (it may describe internals)

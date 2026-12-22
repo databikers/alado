@@ -1094,7 +1094,7 @@ The `inputProperty` supports dot-notation and can point to any part of the reque
 
 The resolved value from `handler` is set at `outputProperty` on the request object, making it available as `req.auth.user` in your handler.
 
-`handler` should return `null`/`undefined` for credentials it does not accept. A thrown error gets the client `error` (or, with `required: false`, the request goes on anonymously). How it is logged depends on what was thrown:
+`handler` should return `null`/`undefined` for credentials it does not accept (`false` and `''` refuse them too; `0` is accepted, it may be a user id). A thrown error gets the client `error` (or, with `required: false`, the request goes on anonymously). How it is logged depends on what was thrown:
 
 - an error with a 4xx `statusCode` (`throw { statusCode: 401 }`, or an `Error` with `statusCode: 401`) is a refusal of the credentials and is logged only with `verbose: true`, like other client errors;
 - anything else is a failure of the handler (a database down, a bug) and is always logged.
