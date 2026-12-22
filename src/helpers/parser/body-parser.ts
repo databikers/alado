@@ -35,7 +35,40 @@ const binaryTypes: Set<string> = new Set([
   'application/x-protobuf',
   'application/msgpack',
   'application/cbor',
+  'application/x-gzip',
+  'application/x-tar',
+  'application/x-gtar',
+  'application/x-bzip',
+  'application/x-bzip2',
+  'application/x-xz',
+  'application/zstd',
+  'application/x-7z-compressed',
+  'application/vnd.rar',
+  'application/x-rar-compressed',
+  'application/x-rar',
+  'application/x-zip-compressed',
+  'application/java-archive',
+  'application/vnd.android.package-archive',
+  'application/x-msdownload',
+  'application/epub+zip',
+  'application/msword',
+  'application/wasm',
+  'application/avro',
+  'application/vnd.apache.avro',
+  'application/vnd.apache.parquet',
+  'application/x-parquet',
+  'application/vnd.apache.arrow.file',
+  'application/vnd.apache.arrow.stream',
+  'application/vnd.google.protobuf',
+  'application/vnd.msgpack',
+  'application/x-msgpack',
+  'application/x-sqlite3',
+  'application/vnd.sqlite3',
+  'application/x-shockwave-flash',
 ]);
+
+// Office documents: docx, xlsx, pptx, xls, ppt, odt, ods, ...
+const binaryFamilies: RegExp = /^application\/vnd\.(?:openxmlformats-officedocument\.|ms-|oasis\.opendocument\.)/;
 
 /**
  * Types whose bytes are not text: decoding them as UTF-8 replaces every invalid sequence, so the
@@ -47,7 +80,7 @@ export function isBinaryContentType(contentType: string | undefined): boolean {
   if (mime.endsWith('+xml') || mime.endsWith('+json')) {
     return false;
   }
-  return binaryTypes.has(mime) || /^(image|audio|video|font)\//.test(mime);
+  return binaryTypes.has(mime) || binaryFamilies.test(mime) || /^(image|audio|video|font)\//.test(mime);
 }
 
 const utf8Charsets: Set<string> = new Set([
