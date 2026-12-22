@@ -7,6 +7,7 @@ const fieldParts: string[] = [
   'query',
   'path',
   'body',
+  'auth',
 ];
 
 /**

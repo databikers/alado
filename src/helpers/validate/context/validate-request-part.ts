@@ -1,12 +1,11 @@
 import { Context, ContextRequest, PropertyDefinition } from '@dto';
 import { isPrevalidated, validatorInput } from './request-input';
 
-const nonProcessingRequestParts: Set<string> = new Set([
-  'files',
-  'auth',
-]);
+const nonProcessingRequestParts: Set<string> = new Set(['files']);
 // parts that keep undeclared fields even when allowUnknownFields is off
 const openRequestParts: Set<string> = new Set([
+  // written by the auth handlers of the application, not by the client: checked, never stripped
+  'auth',
   'headers',
   'rawBody',
 ]);

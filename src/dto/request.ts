@@ -10,6 +10,7 @@ export interface ContextRequest {
   path?: Record<string, PropertyDefinition>;
   body?: Record<string, PropertyDefinition>;
   files?: Record<string, FilePropertyDefinition>;
+  // what the auth handlers wrote to request.auth, checked after authentication
   auth?: Record<string, any>;
 }
 

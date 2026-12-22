@@ -293,11 +293,11 @@ export function validateContext(context: Context<any>, useApiDoc?: boolean) {
     validateAccessControl(context.accessControl);
   }
   if (context.request) {
-    const { headers, path, query, body, files } = context.request;
+    const { headers, path, query, body, auth, files } = context.request;
     for (const [
       part,
       obj,
-    ] of Object.entries({ headers, path, query, body })) {
+    ] of Object.entries({ headers, path, query, body, auth })) {
       if (obj) {
         for (const prop in obj) {
           validatePropertyDefinition(obj[prop], `${part}.${prop}`);
