@@ -108,7 +108,7 @@ type Entry = {
   // the window the counts belong to: Math.floor(time / windowMs)
   index: number;
   current: number;
-  // the count of the window before `index`
+  // the count of the window before `index`; for a limit of one request, when the last one was let through
   previous: number;
 };
 
@@ -161,14 +161,27 @@ export class RateLimiter {
     let entry: Entry | undefined = this.entries.get(key);
     if (entry === undefined) {
       this.makeRoom(index);
-      entry = { index, current: 0, previous: 0 };
+      entry = { index, current: 0, previous: this.requests === 1 ? -Infinity : 0 };
       this.entries.set(key, entry);
-    } else if (entry.index !== index) {
+    }
+    const { requests } = this;
+    if (requests === 1) {
+      // one number holds the exact answer. The estimate below would refuse the request until the whole
+      // previous window has left, up to twice windowMs after the last one: a client calling just slower
+      // than the limit got 429 on every second call
+      entry.index = index;
+      const waitMs: number = entry.previous + windowMs - now;
+      if (waitMs <= 0) {
+        entry.previous = now;
+        return 0;
+      }
+      return Math.max(1, Math.ceil(waitMs / 1000));
+    }
+    if (entry.index !== index) {
       entry.previous = entry.index === index - 1 ? entry.current : 0;
       entry.current = 0;
       entry.index = index;
     }
-    const { requests } = this;
     if (entry.previous * (1 - elapsed / windowMs) + entry.current + 1 <= requests) {
       entry.current++;
       return 0;
