@@ -272,6 +272,11 @@ function bytesGuard(): Transform {
   });
 }
 
+/** The answer for a stream body that failed before anything was sent: 404 for a missing file. */
+function streamClientError(error: any): AladoServerError {
+  return error?.code === 'ENOENT' ? { statusCode: 404, message: 'Not Found' } : toClientError(error);
+}
+
 function destroyStreamBody(body: any): void {
   if (body !== null && typeof body === 'object' && typeof body.destroy === 'function' && isReadableStream(body)) {
     // a file stream opens its file on its own: one that is missing (or a source that fails while it is
@@ -834,7 +839,7 @@ export class RequestProcessor {
     };
     const failBeforeStart = (error: NodeJS.ErrnoException): void => {
       stream.removeListener('ready', start);
-      fail(error, error.code === 'ENOENT' ? { statusCode: 404, message: 'Not Found' } : toClientError(error));
+      fail(error, streamClientError(error));
     };
     if ((stream as Readable & { pending?: boolean }).pending === true) {
       stream.once('ready', start);
@@ -936,6 +941,19 @@ export class RequestProcessor {
   ): Promise<void> {
     // a copy: a handler may return the same object, or the same headers, for every request
     let current: Response<any> = { ...response, headers: { ...response.headers } };
+    // a stream body can fail while an async hook is awaited (a missing file, a lost connection), when
+    // nothing reads it yet: an 'error' nobody listens to would end the process
+    const failures: Map<unknown, unknown> = new Map();
+    const watched: Set<unknown> = new Set();
+    const watchBody = (body: any): void => {
+      if (body !== null && typeof body === 'object' && !watched.has(body) && isReadableStream(body)) {
+        watched.add(body);
+        body.on('error', (error: unknown) => {
+          failures.set(body, error);
+        });
+      }
+    };
+    watchBody(current.body);
     try {
       for (const hooks of [
         first,
@@ -955,14 +973,18 @@ export class RequestProcessor {
             }
             current = answer;
           }
+          watchBody(current.body);
         }
       }
       assertHandlerResponse(current, label, 'After its beforeSend hooks, the response');
+      if (failures.has(current.body)) {
+        throw failures.get(current.body);
+      }
       this.respond(res, current, backgroundHeaders);
     } catch (e) {
       try {
         destroyStreamBody(current.body);
-        const clientError: AladoServerError = toClientError(e);
+        const clientError: AladoServerError = failures.has(current.body) ? streamClientError(e) : toClientError(e);
         this.logError(e as Error, clientError.statusCode, request.request);
         this.respondError(res, clientError, backgroundHeaders);
       } catch (failure) {
