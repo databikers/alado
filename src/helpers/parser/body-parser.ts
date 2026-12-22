@@ -95,6 +95,13 @@ export function charsetOf(contentType: string | undefined): string | undefined {
   return match ? match[1].toLowerCase() : undefined;
 }
 
+// the encoding an XML declaration names, lower-cased
+function xmlEncoding(xml: string): string | undefined {
+  const declaration: RegExpExecArray | null = /^\s*<\?xml\s([^>]{0,200})\?>/.exec(xml.slice(0, 256));
+  const encoding: RegExpExecArray | null = declaration && /\bencoding\s*=\s*["']([\w.:-]+)["']/.exec(declaration[1]);
+  return encoding ? encoding[1].toLowerCase() : undefined;
+}
+
 type PartHeaders = { name: string | null; filename: string | null; mimetype: string | null };
 type MultipartFile = { name: string; mimetype: string; filename: string; content: Buffer };
 
@@ -712,6 +719,12 @@ export async function bodyParser(
           result.formBody = true;
           resolve();
         } else if (isXmlContentType(contentType)) {
+          const declared: string | undefined = xmlEncoding(body);
+          if (!charset && declared && !utf8Charsets.has(declared) && body.includes('\ufffd')) {
+            // <?xml encoding="ISO-8859-1"?> and bytes that are not UTF-8: the text above has lost them
+            reject({ statusCode: 415, message: 'Unsupported charset' });
+            return;
+          }
           try {
             result.body = xmlParser(body);
             resolve();
