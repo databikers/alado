@@ -106,6 +106,59 @@ function nextAttribute(text: string, from: number): XmlAttribute | null {
   return { name, end: nameEnd };
 }
 
+type XmlTag = { name: string; attributes: string; selfClosing: boolean; end: number };
+
+const tagNameRegExp: RegExp = /[a-zA-Z_:][\w:.-]*/y;
+const tagTextRegExp: RegExp = /[^>"']*/y;
+
+/**
+ * The opening tag at `start` (a '<'), or null when it is malformed. A quoted attribute value may hold
+ * '>' (XML 1.0, 2.4): the tag ends at the first '>' outside quotes; one whose quotes do not pair up
+ * ends at its first '>'. Every character is read at most twice. The RegExp used before tried a run of
+ * whitespace in every possible split, so `<a`, 100 KB of spaces and a quote took about 10 seconds.
+ */
+function readTag(xml: string, start: number): XmlTag | null {
+  tagNameRegExp.lastIndex = start + 1;
+  const name: RegExpExecArray | null = tagNameRegExp.exec(xml);
+  if (name === null) {
+    return null;
+  }
+  const nameEnd: number = tagNameRegExp.lastIndex;
+  const next: string | undefined = xml[nameEnd];
+  if (next !== '>' && !(next === '/' && xml[nameEnd + 1] === '>') && !(next !== undefined && /\s/.test(next))) {
+    return null;
+  }
+  let close: number = -1;
+  let i: number = nameEnd;
+  while (i < xml.length) {
+    tagTextRegExp.lastIndex = i;
+    tagTextRegExp.exec(xml);
+    i = tagTextRegExp.lastIndex;
+    if (xml[i] === '>') {
+      close = i;
+      break;
+    }
+    const quoteEnd: number = i < xml.length ? xml.indexOf(xml[i], i + 1) : -1;
+    if (quoteEnd === -1) {
+      break;
+    }
+    i = quoteEnd + 1;
+  }
+  if (close === -1) {
+    close = xml.indexOf('>', nameEnd);
+    if (close === -1) {
+      return null;
+    }
+  }
+  const selfClosing: boolean = close > nameEnd && xml[close - 1] === '/';
+  return {
+    name: name[0],
+    attributes: xml.slice(nameEnd, selfClosing ? close - 1 : close),
+    selfClosing,
+    end: close + 1,
+  };
+}
+
 export function xmlParser(xmlInput: string): XmlObject {
   let xml: string = xmlInput;
   let pos: number = 0;
@@ -289,29 +342,20 @@ export function xmlParser(xmlInput: string): XmlObject {
       throw new Error(`Elements are nested deeper than ${MAX_XML_DEPTH} levels`);
     }
 
-    // a quoted attribute value may hold '>' (XML 1.0, 2.4): the tag ends at the first '>' outside
-    // quotes. A tag whose quotes do not pair up is read as before, up to its first '>'
-    const rest: string = xml.slice(pos);
-    const tagMatch =
-      /^<([a-zA-Z_:][\w:.-]*)((?:\s+(?:[^>"']|"[^"]*"|'[^']*')*?)?)(\/?)>/.exec(rest) ||
-      /^<([a-zA-Z_:][\w:.-]*)((?:\s+[^>]*?)?)(\/?)>/.exec(rest);
-    if (!tagMatch) {
+    const tag: XmlTag | null = readTag(xml, pos);
+    if (tag === null) {
       // the message reaches the client: the position only, never the request content
       throw new Error(`Malformed XML near position ${pos}`);
     }
-
-    const fullMatch: string = tagMatch[0];
-    const rawTagName: string = tagMatch[1];
-    const rawAttrsText: string = tagMatch[2];
-    const selfClosing: string = tagMatch[3];
-    pos += fullMatch.length;
+    const { name: rawTagName, attributes: rawAttrsText, selfClosing } = tag;
+    pos = tag.end;
 
     const rawAttrs: Record<string, string> = parseAttributes(rawAttrsText);
     const { scope, dataAttrs } = resolveScope(rawAttrs, parentScope);
     const { localName, namespaceUri } = resolveTagNamespace(rawTagName, scope);
     const hasAttrs: boolean = Object.keys(dataAttrs).length > 0;
 
-    if (selfClosing === '/') {
+    if (selfClosing) {
       // <b/> is the same element as <b></b> (XML 1.0, 3.1): without attributes, both are the empty
       // string, so a validator sees the same value whichever way the client wrote it
       if (!hasAttrs) {
