@@ -177,7 +177,7 @@ export function assertHandlerResponse(response: unknown, route: string, source: 
           ? 'a WeakMap or WeakSet'
           : isThenable(body)
             ? 'a promise (await it before returning the response)'
-            : undefined;
+            : unsendableObject(body);
   if (unsendable) {
     throw new Error(`${source} of ${route} returned a body that is ${unsendable}: it cannot be sent as JSON`);
   }
@@ -310,6 +310,37 @@ function hasKeys(value: any): boolean {
     return true;
   }
   return false;
+}
+
+/** What JSON.stringify would turn into {} among the objects of the platform, with what to send instead. */
+function unsendableObject(body: unknown): string | undefined {
+  if (body === null || typeof body !== 'object') {
+    return undefined;
+  }
+  const prototype: unknown = Object.getPrototypeOf(body);
+  // the usual bodies: nothing more to look at
+  if (prototype === Object.prototype || prototype === Array.prototype || prototype === null) {
+    return undefined;
+  }
+  if (body instanceof ReadableStream) {
+    return 'a web ReadableStream (convert it with Readable.fromWeb(stream) of node:stream)';
+  }
+  if (body instanceof Blob) {
+    return 'a Blob (send Buffer.from(await blob.arrayBuffer()))';
+  }
+  if (body instanceof URLSearchParams) {
+    return 'a URLSearchParams (send its toString())';
+  }
+  if (body instanceof FormData) {
+    return 'a FormData';
+  }
+  if (body instanceof Error && typeof (body as Error & { toJSON?: unknown }).toJSON !== 'function') {
+    return 'an Error (throw it, or send the fields the client should see)';
+  }
+  if (typeof (body as AsyncIterable<unknown>)[Symbol.asyncIterator] === 'function' && !isReadableStream(body as any)) {
+    return 'an async iterator (convert it with Readable.from(iterator) of node:stream)';
+  }
+  return undefined;
 }
 
 function isThenable<T>(value: T | Promise<T>): value is Promise<T> {
