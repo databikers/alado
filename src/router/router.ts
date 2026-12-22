@@ -288,10 +288,12 @@ export class Router {
     this.registeredShapes.set(`${method} ${this.routeShape(clearRoutePath(uri))}`, clearRoutePath(uri));
 
     const pathData: any = {};
-    let openApiRoute: string = uri;
     const openApiMethod: string = method.toLowerCase();
 
     const cleanUri: string = clearRoutePath(uri);
+    // the path as requests reach it: an OpenAPI path starts with '/' ("/users/", "//users" and "users"
+    // are all "/users", and the root is "/", not "")
+    let openApiRoute: string = cleanUri || '/';
     const { pattern, params } = toRoutePattern(cleanUri);
     const literal: string | undefined = params.length ? undefined : this.routeKey(cleanUri);
     const route: string = `${method}${pattern}`;

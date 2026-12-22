@@ -186,8 +186,6 @@ export function openApiDocFactory(
   context: Context<any>,
   openApiDocObject: any,
 ) {
-  // validate params
-  openApiRoute = openApiRoute.toString().replace(/\/$/, '');
   // Docs part
   openApiDocObject.paths[openApiRoute] = openApiDocObject.paths[openApiRoute] || {};
   // both are optional in a Context (the router fills in `request` only after this runs)
