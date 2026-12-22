@@ -93,7 +93,12 @@ export function propertySource(spec: PropertySpec): string {
     // a pattern cannot say it is a date-time
     lines.push("  @documentProperty({ schema: { format: 'date-time' } })");
   }
-  lines.push(`  ${spec.name}: ${tsType(spec)} = ${initializer(spec)};`);
+  if (spec.type === 'enum' && spec.values.length === 1) {
+    // `kind: 'a' = 'a'` is refused by the project's own lint (prefer-as-const), which the build runs
+    lines.push(`  ${spec.name} = ${initializer(spec)} as const;`);
+  } else {
+    lines.push(`  ${spec.name}: ${tsType(spec)} = ${initializer(spec)};`);
+  }
   return lines.join('\n');
 }
 
