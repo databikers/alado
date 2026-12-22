@@ -1,6 +1,6 @@
 {
   "name": "alado",
-  "version": "3.13.66",
+  "version": "3.13.67",
   "description": "Fast, lightweight, robust framework for HTTP applications written in Node.js",
   "keywords": [
     "HTTP",
