@@ -10,13 +10,14 @@ describe('removing unused rate-limit entries', () => {
     }
     assert.equal(limiter.size, 100_000);
     // two windows later: the old entries are unused. No single new key pays for all of them
-    let slowest = 0;
+    // (counted, not timed: a pause of the garbage collector is longer than a batch)
+    let most = 0;
     for (let i = 0; i < 150; i++) {
-      const started = process.hrtime.bigint();
+      const before = limiter.size;
       limiter.hit(`new-${i}`, 3500 + i);
-      slowest = Math.max(slowest, Number(process.hrtime.bigint() - started) / 1e6);
+      most = Math.max(most, before + 1 - limiter.size);
     }
-    assert.ok(slowest < 8, `slowest hit took ${slowest.toFixed(2)} ms`);
+    assert.ok(most <= 1000, `one hit removed ${most} entries`);
     // 150 new keys visited 150 000 entries: all old ones are gone
     assert.equal(limiter.size, 150);
   });
