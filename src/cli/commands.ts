@@ -98,6 +98,33 @@ function barrelOf(dir: string, suffix: string, adding: string[]): string[] {
     .map((file: string) => `./${file.replace(/\.ts$/, '')}`);
 }
 
+/**
+ * An index.ts with an `export *` line for each of `files`. Lines written by hand (`./helper`) stay; only a
+ * line for a file with `suffix` that no longer exists is dropped. With no lines of its own it is written
+ * anew, sorted.
+ */
+function mergedBarrel(path: string, files: string[], suffix: string): string {
+  const current: string = existsSync(path) ? readFileSync(path, 'utf8') : '';
+  const generated: RegExp = /^\s*export \* from ['"](\.\/[^'"]+)['"];?\s*$/;
+  const ending: string = suffix.replace(/\.ts$/, '');
+  const lines: string[] = current.split(/\r?\n/);
+  const isGenerated = (line: string): boolean => generated.exec(line)?.[1].endsWith(ending) === true;
+  const own: string[] = lines.filter(
+    (line: string) => line.trim() && line.trim() !== 'export {};' && !isGenerated(line),
+  );
+  if (!own.length) {
+    return barrel(files);
+  }
+  const kept: string[] = lines.filter((line: string) => {
+    const file: string | undefined = generated.exec(line)?.[1];
+    return line.trim() !== 'export {};' && (file === undefined || !file.endsWith(ending) || files.includes(file));
+  });
+  const text: string = kept.join('\n').trimEnd();
+  // a file exported by hand (`export { userAuth } from './user.auth'`) is not exported twice
+  const missing: string[] = files.filter((file: string) => !text.includes(`'${file}'`) && !text.includes(`"${file}"`));
+  return missing.length ? `${text}\n${barrel(missing)}` : `${text}\n`;
+}
+
 function finish(plan: FilePlan, options: CommandOptions, root: string): void {
   plan.describe(options.output);
   if (options.dryRun) {
@@ -292,7 +319,10 @@ export function createDto(name: string | undefined, module: string | undefined, 
   const plan: FilePlan = new FilePlan(root);
   const dtoDir: string = relative(root, join(moduleDir, 'dto'));
   plan.add(`${dtoDir}/${file}`, dtoSource(className, specs));
-  plan.replace(`${dtoDir}/index.ts`, barrel(barrelOf(join(moduleDir, 'dto'), '.dto.ts', [file])));
+  plan.replace(
+    `${dtoDir}/index.ts`,
+    mergedBarrel(join(moduleDir, 'dto/index.ts'), barrelOf(join(moduleDir, 'dto'), '.dto.ts', [file]), '.dto.ts'),
+  );
   for (const spec of specs.filter((s: PropertySpec) => s.inferred)) {
     options.output.log(`  ${spec.name}: ${spec.type} (from its name; give name:type for another)`);
   }
@@ -309,7 +339,14 @@ export function createAuth(name: string | undefined, options: CommandOptions): v
   assertClean(root);
   const plan: FilePlan = new FilePlan(root);
   plan.add(`src/auth/${auth}.auth.ts`, authSource(auth));
-  plan.replace('src/auth/index.ts', barrel(barrelOf(join(root, 'src/auth'), '.auth.ts', [`${auth}.auth.ts`])));
+  plan.replace(
+    'src/auth/index.ts',
+    mergedBarrel(
+      join(root, 'src/auth/index.ts'),
+      barrelOf(join(root, 'src/auth'), '.auth.ts', [`${auth}.auth.ts`]),
+      '.auth.ts',
+    ),
+  );
   finish(plan, options, root);
 }
 
@@ -325,7 +362,11 @@ export function createAccessControl(name: string | undefined, options: CommandOp
   plan.add(`src/access-control/${accessControl}.access-control.ts`, accessControlSource(accessControl));
   plan.replace(
     'src/access-control/index.ts',
-    barrel(barrelOf(join(root, 'src/access-control'), '.access-control.ts', [`${accessControl}.access-control.ts`])),
+    mergedBarrel(
+      join(root, 'src/access-control/index.ts'),
+      barrelOf(join(root, 'src/access-control'), '.access-control.ts', [`${accessControl}.access-control.ts`]),
+      '.access-control.ts',
+    ),
   );
   finish(plan, options, root);
 }

@@ -96,7 +96,7 @@ npx alado create access-control owner
 
 `--modules`, `--authentications` and `--access-controls` of `init` run the same generators. `--dry-run` lists the files a command would write and writes nothing.
 
-> **The CLI stages what it writes and commits nothing.** `create` commands refuse a work tree with uncommitted changes, so that what is staged afterwards is the command's own work: commit or stash your changes (`git stash push --include-untracked`), run the command again, review the staged files, commit, then `git stash pop`. A file that exists is never overwritten (only the `index.ts` files the CLI writes from a folder are).
+> **The CLI stages what it writes and commits nothing.** `create` commands refuse a work tree with uncommitted changes, so that what is staged afterwards is the command's own work: commit or stash your changes (`git stash push --include-untracked`), run the command again, review the staged files, commit, then `git stash pop`. A file that exists is never overwritten (only the `index.ts` files the CLI writes from a folder are updated; lines you added to those of `auth/`, `access-control/` and `dto/` stay).
 
 What is generated does nothing until you implement it:
 
