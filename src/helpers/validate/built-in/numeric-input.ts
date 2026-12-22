@@ -7,6 +7,9 @@ export const numericInput: unique symbol = Symbol.for('alado.numericInput');
 // form field (?ids=1&ids=2) is converted the same way
 export const numericItemsInput: unique symbol = Symbol.for('alado.numericItemsInput');
 
+// on a validator of a list: one value of a query key or form field that may repeat is a list of one
+export const listInput: unique symbol = Symbol.for('alado.listInput');
+
 // 'boolean': the text "true" or "false" (a checkbox, ?active=true), the only other type text can carry
 export type NumericInputType = 'number' | 'bigint' | 'boolean';
 

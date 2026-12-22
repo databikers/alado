@@ -1,4 +1,4 @@
-import { NumericInputType, numericInput, numericItemsInput } from './numeric-input';
+import { NumericInputType, listInput, numericInput, numericItemsInput } from './numeric-input';
 import { isRequiredValidator, requiredInput } from './required-input';
 import { ValidatorSchema, schemaOfValidator, validatorSchema } from './validator-schema';
 import { rootInput } from './root-input';
@@ -511,6 +511,9 @@ class Validator {
 
   private markSchema<T extends object>(fn: T): T {
     Object.defineProperty(fn, validatorSchema, { value: this.builtSchema() });
+    if (this.schema.type === 'array') {
+      Object.defineProperty(fn, listInput, { value: true });
+    }
     if (this.usesRoot) {
       Object.defineProperty(fn, rootInput, { value: true });
     }

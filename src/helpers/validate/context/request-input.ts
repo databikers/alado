@@ -1,7 +1,13 @@
 import { ContextRequest, PropertyDefinition } from '@dto';
 import { parseJson } from '../../parser/json-parser';
 import { readsRoot } from '../built-in/root-input';
-import { NumericInputType, numericInput, numericItemsInput, toNumericInput } from '../built-in/numeric-input';
+import {
+  NumericInputType,
+  listInput,
+  numericInput,
+  numericItemsInput,
+  toNumericInput,
+} from '../built-in/numeric-input';
 
 /**
  * The value a declared validator sees. Query and path values, and the fields of a form body, are
@@ -30,6 +36,19 @@ export function validatorInput(
   if (numericType && typeof value === 'string' && isTextPart(key, request)) {
     value = toNumericInput(numericType, value);
     numeric = typeof value !== 'string';
+  }
+  if (
+    typeof value === 'string' &&
+    value !== '' &&
+    (key === 'query' || key === 'body') &&
+    !definition.isJSON &&
+    (definition.validation?.handler as any)?.[listInput] === true &&
+    isTextPart(key, request)
+  ) {
+    // ?ids=1 next to ?ids=1&ids=2, a multi-select with one choice: the text cannot tell a list of one
+    // from a single value, the validator can
+    value = [value];
+    numeric = true;
   }
   const itemsType: NumericInputType | undefined = (definition.validation?.handler as any)?.[numericItemsInput];
   if (itemsType && Array.isArray(value) && isTextPart(key, request)) {
