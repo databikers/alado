@@ -296,7 +296,10 @@ class Validator {
 
   //  Generic rules
 
-  enum<T>(...values: T[]): Validator {
+  enum<T>(...given: T[] | [readonly T[]]): Validator {
+    // enum(['a', 'b']) as well as enum('a', 'b'): the list as one value would refuse everything
+    const values: readonly T[] =
+      given.length === 1 && Array.isArray(given[0]) ? (given[0] as readonly T[]) : (given as T[]);
     // a value has to be in every list given; objects and functions cannot be listed in a schema
     if (values.every(isPrimitive)) {
       const known: unknown[] | undefined = this.schema.enum;

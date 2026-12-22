@@ -640,10 +640,10 @@ Query and path values always arrive as strings, and so do the fields of a form b
 
 **Generic**
 
-| Method            | Description                                                  |
-| ----------------- | ------------------------------------------------------------ |
-| `enum(...values)` | Must be one of the provided values                           |
-| `custom(fn)`      | Any custom `(value) => boolean \| Promise<boolean>` function |
+| Method            | Description                                                          |
+| ----------------- | -------------------------------------------------------------------- |
+| `enum(...values)` | Must be one of the provided values (also as one list: `enum(roles)`) |
+| `custom(fn)`      | Any custom `(value) => boolean \| Promise<boolean>` function         |
 
 **Object**
 
