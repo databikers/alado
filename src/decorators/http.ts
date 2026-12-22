@@ -18,7 +18,32 @@ export type PendingRoute = ((app: AladoServer) => void) & {
 // prototypes of the classes that declare a route
 export const routedPrototypes: WeakSet<object> = new WeakSet<object>();
 
+const optionNames: readonly string[] = [
+  'appId',
+  'title',
+  'description',
+  'isHidden',
+  'disable',
+  'tags',
+  'rawBody',
+  'maxBodySizeBytes',
+];
+
+// checked where the decorator is written: `disabled: true`, or disable: 'true' from an environment
+// variable, left a route on that was meant to be off, and nothing said so
+function checkOptions(route: string, options: HttpDecoratorOptions): void {
+  for (const name of Object.keys(options)) {
+    if (!optionNames.includes(name)) {
+      throw new Error(`Route ${route}: "${name}" is not an option of the decorator: use ${optionNames.join(', ')}`);
+    }
+  }
+  if (options.disable !== undefined && typeof options.disable !== 'boolean') {
+    throw new Error(`Route ${route}: the option disable should be a boolean, got ${JSON.stringify(options.disable)}`);
+  }
+}
+
 function callHttpMethod(httpMethod: HttpMethod, path: string, options: HttpDecoratorOptions = {}) {
+  checkOptions(`${httpMethod} ${path}`, options);
   initializeInjector();
   const defaultDescription: string = `${httpMethod} ${path}`;
   const normalizedMethod: string = httpMethod.toLowerCase();
