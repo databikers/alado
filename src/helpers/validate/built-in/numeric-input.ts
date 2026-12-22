@@ -37,6 +37,20 @@ function parseIntegerLiteral(text: string): bigint | undefined {
   return match[1] === '-' ? -value : value;
 }
 
+/** The significant digits of a decimal literal: "9_007.10e3" -> "90071". */
+function digitsOf(text: string): string {
+  const digits: string = text.split(/[eE]/)[0].replace(/[^0-9]/g, '');
+  let start: number = 0;
+  let end: number = digits.length;
+  while (start < end && digits[start] === '0') {
+    start++;
+  }
+  while (end > start && digits[end - 1] === '0') {
+    end--;
+  }
+  return digits.slice(start, end);
+}
+
 /**
  * A number written as a string: decimal (with sign, fraction, exponent), 0x / 0o / 0b, digit
  * separators. Refused (undefined): empty or padded text, anything else Number() would turn into
@@ -58,6 +72,10 @@ export function parseNumber(text: string): number | undefined {
       return undefined;
     }
     if (decimalInteger.test(text) && !Number.isSafeInteger(value)) {
+      return undefined;
+    }
+    // the same integer written as 9007199254740993.0 or 9007199254740993e0; 1e300 keeps its digits
+    if (Number.isInteger(value) && !Number.isSafeInteger(value) && digitsOf(text) !== digitsOf(String(value))) {
       return undefined;
     }
     return value;
