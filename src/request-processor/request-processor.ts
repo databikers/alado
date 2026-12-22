@@ -15,6 +15,7 @@ import {
   ContextRequest,
   isHttpError,
   OnFinishedHook,
+  RegisteredContext,
   Request,
   RequestLogContext,
   Response,
@@ -390,7 +391,7 @@ const bodyStages: WeakMap<Context<any>, BodyStage> = new WeakMap();
 const fileNames: WeakMap<Context<any>, ReadonlySet<string>> = new WeakMap();
 
 // the file fields a route declares, computed once per route
-function declaredFileNames(context: Context<any>): ReadonlySet<string> {
+function declaredFileNames(context: RegisteredContext<any>): ReadonlySet<string> {
   let names: ReadonlySet<string> | undefined = fileNames.get(context);
   if (!names) {
     names = new Set(Object.keys(context.request.files || {}));
@@ -399,7 +400,7 @@ function declaredFileNames(context: Context<any>): ReadonlySet<string> {
   return names;
 }
 
-function bodyStage(context: Context<any>): BodyStage {
+function bodyStage(context: RegisteredContext<any>): BodyStage {
   let stage: BodyStage | undefined = bodyStages.get(context);
   if (stage === undefined) {
     const accessControlPaths: unknown[] = accessControlRules(context.accessControl).flatMap((rule) => [
@@ -443,7 +444,7 @@ export function settleUnreadBody(req: IncomingMessage, res: ServerResponse, limi
 const queryReaders: WeakMap<Context<any>, boolean> = new WeakMap();
 const queryPathRegExp: RegExp = /^query(\.|\[|$)/;
 
-function readsQuery(context: Context<any>): boolean {
+function readsQuery(context: RegisteredContext<any>): boolean {
   let reads: boolean | undefined = queryReaders.get(context);
   if (reads === undefined) {
     const paths: string[] = [

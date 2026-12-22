@@ -5,6 +5,7 @@ import {
   CompiledHooks,
   Context,
   RateLimit,
+  RegisteredContext,
   Request,
   Response,
   Route,
@@ -372,7 +373,7 @@ export class Router {
         const optionsData: Route<any> = {
           route: optionsRouteRegEx,
           path: pathData,
-          context,
+          context: context as RegisteredContext<any>,
           info: { method: HttpMethod.OPTIONS, path: cleanUri || '/' },
           optionsDataKey: this.getOptionsDataKey(HttpMethod.OPTIONS, optionsRouteRegEx),
           handler: (request: Request) => {
@@ -408,7 +409,14 @@ export class Router {
     }
     this.revision++;
     const info: RouteInfo = { method, path: cleanUri || '/' };
-    const data: Route<any> = { route: routeRegEx, path: pathData, context, handler, optionsDataKey, info };
+    const data: Route<any> = {
+      route: routeRegEx,
+      path: pathData,
+      context: context as RegisteredContext<any>,
+      handler,
+      optionsDataKey,
+      info,
+    };
     // one per registered route: its number tells it from the others in the server's perEndpoint keys
     data.limitKey = `|${this.revision}`;
     if (routeLimit !== undefined) {

@@ -1,11 +1,11 @@
-import { Context } from './context';
+import { RegisteredContext } from './context';
 import { Request } from './request';
 import { CompiledHooks, RouteInfo } from './hooks';
 
 export type Route<T> = {
   route: RegExp;
   path: Record<string, string>;
-  context: Context<T>;
+  context: RegisteredContext<T>;
   handler: (request: Request) => any;
   allowedMethods?: string[];
   // a path parameter with a malformed percent-encoding: the request is refused with 400

@@ -1,4 +1,4 @@
-import { Context, ContextRequest, PropertyDefinition } from '@dto';
+import { ContextRequest, PropertyDefinition, RegisteredContext } from '@dto';
 import { readsRoot } from '../built-in/root-input';
 import { isPrevalidated, validationRoot, validatorInput } from './request-input';
 
@@ -35,7 +35,7 @@ function isThenable(value: any): value is PromiseLike<any> {
 
 export function validateRequestPart(
   key: keyof ContextRequest,
-  context: Context<any>,
+  context: RegisteredContext<any>,
   request: any,
   // gets the exception of a validator or transform that throws (the client gets the field's error)
   onError?: (error: Error) => void,
@@ -160,7 +160,7 @@ function validateProperty(
   return applyTransform();
 }
 
-function stripUnknownFields(key: keyof ContextRequest, context: Context<any>, request: any) {
+function stripUnknownFields(key: keyof ContextRequest, context: RegisteredContext<any>, request: any) {
   if (context.options?.allowUnknownFields || openRequestParts.has(key)) {
     return;
   }
@@ -196,7 +196,7 @@ function stripUnknownFields(key: keyof ContextRequest, context: Context<any>, re
 
 async function finishAsync(
   key: keyof ContextRequest,
-  context: Context<any>,
+  context: RegisteredContext<any>,
   request: any,
   properties: string[],
   index: number,
@@ -227,7 +227,7 @@ async function finishAsync(
 
 function validateDeclaredProperties(
   key: keyof ContextRequest,
-  context: Context<any>,
+  context: RegisteredContext<any>,
   request: any,
   onError?: (error: Error) => void,
 ): RequestPartError | Promise<RequestPartError> {

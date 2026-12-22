@@ -1,7 +1,7 @@
-import { AladoServerError, Context } from '@dto';
+import { AladoServerError, RegisteredContext } from '@dto';
 import { matchesFileSignature, uploadedFileHeads } from './file-signature';
 
-export function validateRequestFiles(context: Context<any>, request: any): AladoServerError | undefined {
+export function validateRequestFiles(context: RegisteredContext<any>, request: any): AladoServerError | undefined {
   const { files } = context.request;
   if (files) {
     for (const file in files) {

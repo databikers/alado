@@ -14,7 +14,11 @@ export type Context<T> = {
   hooks?: RouteHooks;
   // the limit of this route in place of the server's, or false for none
   rateLimit?: RouteRateLimit;
-  options: ContextOptions;
-  request: ContextRequest;
+  options?: ContextOptions;
+  // left out: the route declares no fields
+  request?: ContextRequest;
   response: Response<Record<keyof T, any>>;
 };
+
+/** A context once its route is registered: the router fills in the parts of `request` left out. */
+export type RegisteredContext<T> = Context<T> & { request: ContextRequest };
