@@ -5,14 +5,11 @@ import { injector } from '@injector';
 import { DEFAULT_ID } from '@const';
 import { AladoServer } from '@alado';
 import { initializeInjector } from './initialize-injector';
-import { controllerInstances } from './controller-instances';
+import { ControllerInstances, controllerInstances } from './controller-instances';
 import { distinguishControllerBuildStrategy, safeLog } from '@helper';
 
 // appId -> the serverOptions its server was created with, and a copy taken before the server read them
 const createdWith: Map<string, { given: AladoServerOptions; copy: AladoServerOptions }> = new Map();
-
-// prototypes of the classes listed as controllers: their instance is their own, not one of a subclass
-const ownInstances: WeakSet<object> = new WeakSet<object>();
 
 function copyOptions(options: AladoServerOptions): AladoServerOptions {
   return {
@@ -53,6 +50,7 @@ export function initializeApplication(initializeApplicationOptions: InitializeAp
     createdWith.set(appId, { given: serverOptions, copy });
   }
   const app: AladoServer = injector.injected.appMapping[appId];
+  const instances: ControllerInstances = controllerInstances(app);
   for (const data of controllers) {
     const strategy = distinguishControllerBuildStrategy(data);
     let controller: AnyClass;
@@ -68,7 +66,7 @@ export function initializeApplication(initializeApplicationOptions: InitializeAp
     }
     if (controller) {
       const instance: unknown = new controller(...options);
-      controllerInstances.set(controller.prototype, instance);
+      instances.byPrototype.set(controller.prototype, instance);
       // a route declared in a class this controller extends is registered on that class: its handler
       // looks the instance up by that prototype and found none, so the method ran with `this` set to
       // the prototype, without anything the constructor had set. The classes it extends answer with
@@ -78,11 +76,11 @@ export function initializeApplication(initializeApplicationOptions: InitializeAp
         parent !== null && parent !== Object.prototype;
         parent = Object.getPrototypeOf(parent)
       ) {
-        if (!ownInstances.has(parent)) {
-          controllerInstances.set(parent, instance);
+        if (!instances.own.has(parent)) {
+          instances.byPrototype.set(parent, instance);
         }
       }
-      ownInstances.add(controller.prototype);
+      instances.own.add(controller.prototype);
     }
   }
   const shadowApp = injector.injected.shadowAppMapping[appId];

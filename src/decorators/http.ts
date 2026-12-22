@@ -4,7 +4,7 @@ import { AladoServer } from '@alado';
 import { ContextOptions, HttpDecoratorOptions } from '@options';
 import { initializeInjector } from './initialize-injector';
 import { memberKey } from './class-key';
-import { controllerInstances } from './controller-instances';
+import { ControllerInstances, controllerInstances } from './controller-instances';
 import { markRegistered } from './registered-members';
 
 function callHttpMethod(httpMethod: HttpMethod, path: string, options: HttpDecoratorOptions = {}) {
@@ -24,6 +24,7 @@ function callHttpMethod(httpMethod: HttpMethod, path: string, options: HttpDecor
       return;
     }
     const fn = (app: AladoServer): void => {
+      const instances: ControllerInstances = controllerInstances(app);
       app[normalizedMethod as 'post' | 'query' | 'get' | 'put' | 'patch' | 'delete' | 'head'](
         path,
         {
@@ -51,7 +52,7 @@ function callHttpMethod(httpMethod: HttpMethod, path: string, options: HttpDecor
         // properties set in its constructor (injected services, options) exist, and the method of
         // that controller: a class that extends this one may override it
         (request: any) => {
-          const controller: any = controllerInstances.get(instance) ?? instance;
+          const controller: any = instances.byPrototype.get(instance) ?? instance;
           return controller[method](request);
         },
       );
