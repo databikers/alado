@@ -63,8 +63,9 @@ function decodeEntity(reference: string, name: string): string {
   return String.fromCodePoint(code);
 }
 
-const attributeNameStartRegExp: RegExp = /[a-zA-Z_:]/g;
-const attributeNameRestRegExp: RegExp = /[\w:.-]*/y;
+// the characters of names (XML 1.0, 2.3): letters of any script, then digits and marks as well
+const attributeNameStartRegExp: RegExp = /[:_\p{L}\p{Nl}]/gu;
+const attributeNameRestRegExp: RegExp = /[-.:_\u00b7\p{L}\p{M}\p{N}]*/uy;
 
 function skipSpaces(text: string, from: number): number {
   let i: number = from;
@@ -87,7 +88,7 @@ function nextAttribute(text: string, from: number): XmlAttribute | null {
   if (start === null) {
     return null;
   }
-  attributeNameRestRegExp.lastIndex = start.index + 1;
+  attributeNameRestRegExp.lastIndex = start.index + start[0].length;
   attributeNameRestRegExp.exec(text);
   const nameEnd: number = attributeNameRestRegExp.lastIndex;
   const name: string = text.slice(start.index, nameEnd);
@@ -108,7 +109,7 @@ function nextAttribute(text: string, from: number): XmlAttribute | null {
 
 type XmlTag = { name: string; attributes: string; selfClosing: boolean; end: number };
 
-const tagNameRegExp: RegExp = /[a-zA-Z_:][\w:.-]*/y;
+const tagNameRegExp: RegExp = /[:_\p{L}\p{Nl}][-.:_\u00b7\p{L}\p{M}\p{N}]*/uy;
 const tagTextRegExp: RegExp = /[^>"']*/y;
 
 /**
@@ -425,7 +426,7 @@ export function xmlParser(xmlInput: string): XmlObject {
     }
 
     if (!closed) {
-      // a name is only [\w:.-] characters, but its length is the client's: cut it to stay readable
+      // a name has name characters only, but its length is the client's: cut it to stay readable
       throw new Error(`Unclosed element <${rawTagName.length > 64 ? `${rawTagName.slice(0, 64)}...` : rawTagName}>`);
     }
 
