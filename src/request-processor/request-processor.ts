@@ -531,10 +531,22 @@ export function mergeHeaders(
   if ((hasServer ? 1 : 0) + (hasCors ? 1 : 0) + (hasHandler ? 1 : 0) <= 1) {
     // one source (the common case): a plain copy, the caller adds headers to it
     const only: HeaderValues | undefined = hasHandler ? handler : hasCors ? cors : server;
+    // names of different lengths are different names: only two of one length may be two spellings of
+    // one header (Content-Type and content-type), which would go out twice
+    let lengths: number = 0;
+    let suspect: boolean = false;
     for (const name in only) {
+      const bit: number = 1 << (name.length & 31);
+      suspect = suspect || (lengths & bit) !== 0;
+      lengths |= bit;
       headers[name] = only[name];
     }
-    return headers;
+    if (!suspect) {
+      return headers;
+    }
+    for (const name in headers) {
+      delete headers[name];
+    }
   }
   // lower-cased name -> the spelling currently in `headers`
   const spelling: Map<string, string> = new Map();
