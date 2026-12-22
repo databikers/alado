@@ -20,8 +20,9 @@ export type PropertyDefinitionSchema = {
   maxProperties?: number;
   minimum?: number;
   maximum?: number;
-  exclusiveMinimum?: number;
-  exclusiveMaximum?: number;
+  // OpenAPI 3.0: true leaves minimum / maximum itself out
+  exclusiveMinimum?: boolean;
+  exclusiveMaximum?: boolean;
   multipleOf?: number;
   minLength?: number;
   maxLength?: number;
