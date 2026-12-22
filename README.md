@@ -726,7 +726,7 @@ const isMeta = validate.object().minKeys(1).maxKeys(10).build();
 
 ### Cross-property conditionals
 
-Rules that look at sibling fields. The `root` context is passed automatically through `.shape()`.
+Rules that look at sibling fields. The `root` context is the object the field belongs to: inside `.shape()` that object, on a DTO field (`@validateProperty`) the fields of the same part of the request (`body`, `query`, ...), as their own validators see them.
 
 #### `.when(key, is, then, otherwise?)`
 

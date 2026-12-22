@@ -1,5 +1,6 @@
 import { ContextRequest, PropertyDefinition } from '@dto';
 import { parseJson } from '../../parser/json-parser';
+import { readsRoot } from '../built-in/root-input';
 import { NumericInputType, numericInput, numericItemsInput, toNumericInput } from '../built-in/numeric-input';
 
 /**
@@ -49,6 +50,34 @@ export function validatorInput(
   return { value, numeric };
 }
 
+/**
+ * What when() and match() look at when they validate a field: the other fields of its request part, as
+ * their own validators see them (a number in the query is a number). undefined when no field of the
+ * part has such a rule. Built before anything is transformed, so the order of the fields does not matter.
+ */
+export function validationRoot(
+  key: string,
+  definitions: Record<string, PropertyDefinition> | undefined,
+  request: any,
+): Record<string, unknown> | undefined {
+  let needed: boolean = false;
+  for (const name in definitions) {
+    needed = needed || readsRoot(definitions[name]?.validation?.handler);
+  }
+  const part: any = request[key];
+  if (!needed || part === null || typeof part !== 'object') {
+    return undefined;
+  }
+  const root: Record<string, unknown> = { ...part };
+  for (const name of Object.keys(definitions as object)) {
+    if (Object.prototype.hasOwnProperty.call(part, name)) {
+      const definition: PropertyDefinition = (definitions as Record<string, PropertyDefinition>)[name];
+      root[name] = validatorInput(key, definition, part[name], request).value;
+    }
+  }
+  return root;
+}
+
 // "<part>.<name>" -> the raw value that already passed its declared validator, kept on the request
 // itself (not in a WeakMap: an entry per short-lived request is costly for the garbage collector)
 const PREVALIDATED: unique symbol = Symbol('alado.prevalidated');
@@ -96,7 +125,14 @@ export function checkDeclaredInput(
   }
   let result: unknown;
   try {
-    result = handler.apply(request, [validatorInput(key, definition as PropertyDefinition, raw, request).value]);
+    const { value } = validatorInput(key, definition as PropertyDefinition, raw, request);
+    const callback: (...args: any[]) => unknown = handler;
+    result = readsRoot(handler)
+      ? callback.apply(request, [
+          value,
+          validationRoot(key, (definitions as any)[key], request),
+        ])
+      : callback.apply(request, [value]);
   } catch {
     return false;
   }

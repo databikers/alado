@@ -1,5 +1,6 @@
 import { Context, ContextRequest, PropertyDefinition } from '@dto';
-import { isPrevalidated, validatorInput } from './request-input';
+import { readsRoot } from '../built-in/root-input';
+import { isPrevalidated, validationRoot, validatorInput } from './request-input';
 
 const nonProcessingRequestParts: Set<string> = new Set(['files']);
 // parts that keep undeclared fields even when allowUnknownFields is off
@@ -74,6 +75,8 @@ function validateProperty(
   property: string,
   definition: PropertyDefinition,
   request: any,
+  // the fields of the part, for a validator with when() or match()
+  root: Record<string, unknown> | undefined,
   onError?: (error: Error) => void,
 ): RequestPartError | Promise<RequestPartError> {
   const { validation, transform } = definition;
@@ -135,7 +138,13 @@ function validateProperty(
   }
   let isValid: any;
   try {
-    isValid = handler.apply(request, [value]);
+    const callback: (...args: any[]) => unknown = handler;
+    isValid = readsRoot(handler)
+      ? callback.apply(request, [
+          value,
+          root,
+        ])
+      : callback.apply(request, [value]);
   } catch (e) {
     return report('validator', e);
   }
@@ -192,6 +201,7 @@ async function finishAsync(
   properties: string[],
   index: number,
   pending: Promise<RequestPartError>,
+  root: Record<string, unknown> | undefined,
   onError?: (error: Error) => void,
 ): Promise<RequestPartError> {
   let error: RequestPartError = await pending;
@@ -205,6 +215,7 @@ async function finishAsync(
       property,
       context.request[key]?.[property] as PropertyDefinition,
       request,
+      root,
       onError,
     );
     if (error) {
@@ -222,11 +233,12 @@ function validateDeclaredProperties(
 ): RequestPartError | Promise<RequestPartError> {
   const definitions: any = context.request[key];
   const properties: string[] = Object.keys(definitions);
+  const root: Record<string, unknown> | undefined = validationRoot(key, definitions, request);
   for (let i: number = 0; i < properties.length; i++) {
     const property: string = properties[i];
-    const result = validateProperty(key, property, definitions[property] as PropertyDefinition, request, onError);
+    const result = validateProperty(key, property, definitions[property] as PropertyDefinition, request, root, onError);
     if (isThenable(result)) {
-      return finishAsync(key, context, request, properties, i, result as Promise<RequestPartError>, onError);
+      return finishAsync(key, context, request, properties, i, result as Promise<RequestPartError>, root, onError);
     }
     if (result) {
       return result;

@@ -1,6 +1,7 @@
 import { NumericInputType, numericInput, numericItemsInput } from './numeric-input';
 import { isRequiredValidator, requiredInput } from './required-input';
 import { ValidatorSchema, schemaOfValidator, validatorSchema } from './validator-schema';
+import { rootInput } from './root-input';
 import { isXmlElement } from '../../parser/xml-element';
 
 type ValidatorFn = (input: any, root?: any) => boolean | Promise<boolean>;
@@ -148,6 +149,8 @@ class Validator {
   private lengthMax?: number;
   private patterns: string[] = [];
   private keyGroups: ValidatorSchema[] = [];
+  // a when() or match() rule looks at the siblings of the value
+  private usesRoot = false;
 
   private describe(facts: ValidatorSchema): Validator {
     Object.assign(this.schema, facts);
@@ -395,6 +398,7 @@ class Validator {
   // when(key, is, then, otherwise?)
   // e.g. when('type', 'email', v => validate.string().email().build()(v.address))
   when(key: string, is: any, then: ValidatorFn, otherwise?: ValidatorFn): Validator {
+    this.usesRoot = true;
     return this.add((v, root) => {
       const ctx = root ?? v;
       if (typeof ctx !== 'object' || ctx === null) {
@@ -409,6 +413,7 @@ class Validator {
 
   // switch-case style: .match('status', { active: fn, inactive: fn }, fallbackFn?)
   match(key: string, cases: Record<string, ValidatorFn>, fallback?: ValidatorFn): Validator {
+    this.usesRoot = true;
     return this.add((v, root) => {
       const ctx = root ?? v;
       if (typeof ctx !== 'object' || ctx === null) {
@@ -506,6 +511,9 @@ class Validator {
 
   private markSchema<T extends object>(fn: T): T {
     Object.defineProperty(fn, validatorSchema, { value: this.builtSchema() });
+    if (this.usesRoot) {
+      Object.defineProperty(fn, rootInput, { value: true });
+    }
     return fn;
   }
 
