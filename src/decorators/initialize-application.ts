@@ -5,6 +5,7 @@ import { injector } from '@injector';
 import { DEFAULT_ID } from '@const';
 import { AladoServer } from '@alado';
 import { initializeInjector } from './initialize-injector';
+import { routedPrototypes } from './http';
 import { ControllerInstances, controllerInstances } from './controller-instances';
 import { distinguishControllerBuildStrategy, safeLog } from '@helper';
 
@@ -77,6 +78,17 @@ export function initializeApplication(initializeApplicationOptions: InitializeAp
         parent = Object.getPrototypeOf(parent)
       ) {
         if (!instances.own.has(parent)) {
+          const other: any = instances.byPrototype.get(parent);
+          if (other && other.constructor !== controller && routedPrototypes.has(parent)) {
+            // the routes of the base are registered once, so only one of the two can answer them
+            safeLog(
+              serverOptions.logger ?? (console as any),
+              'log',
+              `alado: ${other.constructor.name} and ${controller.name} both extend ${parent.constructor.name}, whose ` +
+                `routes are registered once: ${controller.name} answers them. Declare the routes in each controller, ` +
+                `or list ${parent.constructor.name} itself.`,
+            );
+          }
           instances.byPrototype.set(parent, instance);
         }
       }

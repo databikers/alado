@@ -7,6 +7,6 @@ export * from './with-auth';
 export * from './access-control';
 export * from './define-request';
 export * from './define-response';
-export * from './http';
+export { get, query, post, put, patch, del, head } from './http';
 export * from './hooks';
 export * from './rate-limit';

@@ -7,6 +7,9 @@ import { memberKey } from './class-key';
 import { ControllerInstances, controllerInstances } from './controller-instances';
 import { markRegistered } from './registered-members';
 
+// prototypes of the classes that declare a route
+export const routedPrototypes: WeakSet<object> = new WeakSet<object>();
+
 function callHttpMethod(httpMethod: HttpMethod, path: string, options: HttpDecoratorOptions = {}) {
   initializeInjector();
   const defaultDescription: string = `${httpMethod} ${path}`;
@@ -14,6 +17,7 @@ function callHttpMethod(httpMethod: HttpMethod, path: string, options: HttpDecor
   const appId: string = options?.appId || DEFAULT_ID;
   const app: AladoServer = injector.injected.appMapping[appId];
   return function (instance: any, method: string) {
+    routedPrototypes.add(instance);
     const key: string = memberKey(instance, method);
     if (options.disable === true) {
       // the decorators below this one have run already and stay unused; the ones above it are
