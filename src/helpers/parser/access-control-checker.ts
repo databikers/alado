@@ -117,14 +117,20 @@ async function checkRules(
     if (!validInput) {
       return { statusCode, message };
     }
-    let providedValue: unknown = rawValue;
+    // transformInputProperty and accessControlHandler get a declared field as the handler of the route
+    // will: path.id declared with number() is 5, not "5"
+    const typedValue: unknown = declaredValue(context, request, inputProperty, rawValue);
+    let providedValue: unknown = typedValue;
 
     if (typeof transformInputProperty === 'function') {
       providedValue = await transformInputProperty(providedValue);
     }
 
     if (expectedValue !== undefined) {
-      success = sameValue(expectedValue, providedValue);
+      // the text as sent matches too: expectedValue: '5' was the only way to compare such a field
+      success =
+        sameValue(expectedValue, providedValue) ||
+        (typeof transformInputProperty !== 'function' && sameValue(expectedValue, rawValue));
     }
 
     if (!success) {
@@ -137,16 +143,13 @@ async function checkRules(
       // request through, and a transform such as String(v) would turn it into "undefined".
       // also compared as the handler will get them (see declaredValue); a value the rule transformed
       // itself is compared as the transform returned it
-      const typedProvided: unknown =
-        typeof transformInputProperty === 'function'
-          ? providedValue
-          : declaredValue(context, request, inputProperty, providedValue);
+      const textProvided: unknown = typeof transformInputProperty === 'function' ? providedValue : rawValue;
       const typedCompareWith: unknown = declaredValue(context, request, compareWithProperty, compareWithValue);
       success =
         !isMissing(rawValue) &&
         !isMissing(providedValue) &&
         !isMissing(compareWithValue) &&
-        (sameValue(compareWithValue, providedValue) || sameValue(typedCompareWith, typedProvided));
+        (sameValue(compareWithValue, textProvided) || sameValue(typedCompareWith, providedValue));
     }
 
     if (!success) {
