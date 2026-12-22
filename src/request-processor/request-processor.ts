@@ -93,6 +93,12 @@ export function swaggerIndexHtml(html: string, docsRoute: string, title: string 
   );
 }
 
+/** The statusCode of a thrown value, read as the one of a returned response is: '404' is 404. */
+function statusOf(e: any): number | undefined {
+  const statusCode: unknown = e?.statusCode;
+  return typeof statusCode === 'number' || typeof statusCode === 'string' ? (statusCode as number) | 0 : undefined;
+}
+
 /**
  * Errors thrown for the client keep their status and message: an HttpError, or a plain object such
  * as `{ statusCode: 404, message }` (also what the body parser produces). Anything else is an
@@ -101,10 +107,10 @@ export function swaggerIndexHtml(html: string, docsRoute: string, title: string 
  * SDKs carry one too, next to a message that names hosts, buckets or roles.
  */
 export function toClientError(e: any): AladoServerError {
-  const statusCode: unknown = e?.statusCode;
+  const statusCode: number | undefined = statusOf(e);
   const meantForClient: boolean =
     e instanceof HttpError || (e !== null && typeof e === 'object' && !(e instanceof Error));
-  if (meantForClient && typeof statusCode === 'number' && statusCode >= 400 && statusCode < 600) {
+  if (meantForClient && statusCode !== undefined && statusCode >= 400 && statusCode < 600) {
     // `throw { statusCode: 404 }` and new HttpError(404) mean that status: without a message of their
     // own they get its reason phrase, not a 500 or an empty message
     const message: string =
@@ -121,8 +127,8 @@ export function toClientError(e: any): AladoServerError {
  * else (a database down, a bug) is a failure of the handler and is always logged.
  */
 export function authHandlerErrorStatus(e: any): number {
-  const statusCode: unknown = e?.statusCode;
-  return typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500 ? statusCode : 500;
+  const statusCode: number | undefined = statusOf(e);
+  return statusCode !== undefined && statusCode >= 400 && statusCode < 500 ? statusCode : 500;
 }
 
 /**
