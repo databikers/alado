@@ -1630,6 +1630,8 @@ export class RequestProcessor {
             return this.send(res, request, routeHooks, response, backgroundHeaders, label);
           } catch (e: any) {
             if (timedOut) {
+              // often the reason for the timeout ("connect ETIMEDOUT"): the log showed the 503 only
+              this.logError(e, toClientError(e).statusCode, req);
               return;
             }
             const clientError = toClientError(e);
@@ -1639,6 +1641,7 @@ export class RequestProcessor {
         } catch (e) {
           if (timedOut) {
             // the 503 went out: a step that failed afterwards has no one left to answer
+            this.logError(e as Error, toClientError(e).statusCode, req);
             return;
           }
           throw e;
