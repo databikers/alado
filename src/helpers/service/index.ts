@@ -15,3 +15,4 @@ export * from './dto-definitions';
 export * from './response-dto';
 export * from './whole-body';
 export * from './compression';
+export * from './event-stream';

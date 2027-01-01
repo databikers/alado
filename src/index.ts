@@ -45,7 +45,7 @@ export {
   SecurityHeadersOption,
 } from '@options';
 export { HttpMethod, httpStatus, ContentType } from '@const';
-export { validate } from '@helper';
+export { validate, eventStream, EventSender, EventStreamOptions, ServerSentEvent } from '@helper';
 export {
   initializeApplication,
   defineRequest,

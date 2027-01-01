@@ -51,6 +51,7 @@ import {
   swaggerUiFileNames,
   safeLog,
   DeadlineTracker,
+  EventStreamBody,
   Deadline,
   RateLimiter,
   RefusedFields,
@@ -1005,6 +1006,9 @@ export class RequestProcessor {
         res.destroy();
       }
     };
+    if (stream instanceof EventStreamBody) {
+      stream.onLateError = (error: Error) => this.logError(error, 500, res.req);
+    }
     const start = (): void => {
       stream.removeListener('error', failBeforeStart);
       try {

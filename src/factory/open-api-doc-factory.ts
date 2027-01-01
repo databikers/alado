@@ -96,6 +96,22 @@ function entitySchemaName(schemas: Record<string, any>, entity: string, schema: 
   return name;
 }
 
+const EVENT_STREAM: string = 'text/event-stream';
+
+/** One server-sent event (OpenAPI 3.2, Server-Sent Event Streams); `data` is the schema of the JSON it holds. */
+function eventSchema(data: object | undefined): object {
+  return {
+    type: 'object',
+    properties: {
+      data: data ? { type: 'string', contentMediaType: 'application/json', contentSchema: data } : { type: 'string' },
+      event: { type: 'string' },
+      id: { type: 'string' },
+      retry: { type: 'integer', minimum: 0 },
+    },
+    required: ['data'],
+  };
+}
+
 function documentResponse(openApiMethod: string, openApiRoute: string, declared: Response<any>, openApiDocObject: any) {
   const { statusCode, headers, body, description, title, entity } = declared;
   const declaredType: string | undefined = headers
@@ -118,6 +134,12 @@ function documentResponse(openApiMethod: string, openApiRoute: string, declared:
           schema = { properties: {}, type: 'object' };
           docObjectSetter(sample, schema);
         }
+      } else if (mediaType === EVENT_STREAM && sample !== null && typeof sample === 'object') {
+        // the JSON in the data of each event
+        schema = isOpenApiDocObject(sample) ? sample : { properties: {}, type: 'object' };
+        if (schema !== sample) {
+          docObjectSetter(sample, schema);
+        }
       } else {
         schema = { example: '' };
       }
@@ -125,10 +147,14 @@ function documentResponse(openApiMethod: string, openApiRoute: string, declared:
       const name: string = entity ? entitySchemaName(openApiDocObject.components.schemas, given, schema) : given;
       openApiDocObject.components.schemas[name] = schemaToKeep(openApiDocObject.components.schemas[name], schema);
       const ref: any = { $ref: `#/components/schemas/${name}` };
+      const described: boolean = sample !== null && typeof sample === 'object';
       response.content = {
-        [contentType]: {
-          schema: Array.isArray(body) ? { type: 'array', items: ref } : ref,
-        },
+        [contentType]:
+          mediaType === EVENT_STREAM
+            ? { itemSchema: eventSchema(described ? ref : undefined) }
+            : {
+                schema: Array.isArray(body) ? { type: 'array', items: ref } : ref,
+              },
       };
     } else {
       response.content = { [contentType]: { example: '' } };
