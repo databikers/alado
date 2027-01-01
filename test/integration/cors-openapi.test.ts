@@ -326,7 +326,11 @@ describe('OpenAPI', () => {
 
   it('documents uploads as multipart/form-data binary fields', () => {
     const schema = spec.paths['/widgets/{id}/image'].post.requestBody.content['multipart/form-data'].schema;
-    assert.deepEqual(schema.properties.image, { type: 'string', format: 'binary' });
+    assert.deepEqual(schema.properties.image, {
+      type: 'string',
+      format: 'binary',
+      contentMediaType: 'application/octet-stream',
+    });
   });
 
   it('registers an apiKey security scheme for withAuth routes', () => {

@@ -159,7 +159,11 @@ describe('@defineRequest({ body: String }) and ({ body: Buffer })', () => {
       assert.equal((await post_({ 'Content-Encoding': 'gzip' }, bytes)).status, 415);
       const { paths } = (await send(port, { path: '/docs/swagger.json' })).json();
       assert.deepEqual(paths['/bytes'].post.requestBody, {
-        content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } },
+        content: {
+          'application/octet-stream': {
+            schema: { type: 'string', format: 'binary', contentMediaType: 'application/octet-stream' },
+          },
+        },
       });
     } finally {
       await close(app);

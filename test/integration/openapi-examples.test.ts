@@ -49,7 +49,7 @@ describe('OpenAPI schemas from response examples', () => {
       tags: { type: 'array', items: { type: 'string' } },
       rows: { type: 'array', items: { type: 'object', properties: { id: { type: 'number' } } } },
       empty: { type: 'array', items: {} },
-      when: { nullable: true },
+      when: {},
       at: { type: 'string', format: 'date-time' },
       byHand: { type: 'string', format: 'uuid' },
       count: { type: 'number' },

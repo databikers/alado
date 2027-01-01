@@ -84,7 +84,7 @@ describe('Swagger UI serving', () => {
   it('serves the OpenAPI document under the docs route, matched exactly', async () => {
     const r = await send(port, { path: '/docs/swagger.json' });
     assert.equal(r.status, 200);
-    assert.equal(r.json().openapi, '3.0.0');
+    assert.equal(r.json().openapi, '3.2.0');
     assert.equal((await send(port, { path: '/docs/swagger.json?v=2' })).status, 200);
     assert.deepEqual((await send(port, { path: '/docs/swagger.jsonx' })).json(), { route: 'api' });
   });

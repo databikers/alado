@@ -39,7 +39,7 @@ describe('a file field that may hold several files', () => {
   };
 
   it('is documented as a list', async () => {
-    const one = { type: 'string', format: 'binary' };
+    const one = { type: 'string', format: 'binary', contentMediaType: 'application/octet-stream' };
     assert.deepEqual(await schemaWith('fix-doc-files-1', { repeatedFiles: 'array', maxFilesPerField: 5 }), {
       type: 'array',
       items: one,
