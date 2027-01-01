@@ -50,6 +50,7 @@ class Controller {
     same<Equal<typeof req.auth.user.id, string>>();
     same<Equal<typeof req.state.id, string>>();
     same<Equal<typeof req.tenant, string | undefined>>();
+    same<Equal<typeof req.signal, AbortSignal>>();
     // @ts-expect-error a field that is not declared
     req.body.emial;
     // @ts-expect-error a plain object, not an instance of the class
