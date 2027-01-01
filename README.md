@@ -285,6 +285,8 @@ Routes are registered in declaration order. Registering a second route with the 
 
 One handler can serve several routes: `@post('/a')` and `@post('/b/c')` on the same method register two routes, each with the method's `@withAuth`, `@accessControl`, `@defineRequest` and `@defineResponse`. Each of those four is applied once per method: a second `@withAuth` or `@accessControl` on the same method would replace the first one's checks, so it throws an `AladoConfigurationError` with `code: 'DECORATOR_REPEATED'` at startup. Pass every strategy to one `@withAuth` and every rule to one `@accessControl`. A subclass that overrides a method can decorate it again.
 
+There are no wildcard routes: a path segment that starts or ends with `*` (`/files/*`) throws an `AladoConfigurationError` with `code: 'WILDCARD_PATH'` at startup. Declare a parameter per segment (`/files/:folder/:name`), take the path as a query parameter (`/files?path=a/b.txt`), or leave static files to nginx.
+
 > **Path parameters need a path DTO.** `req.path` holds only the parameters declared with `@defineRequest({ path: ... })`: on a route such as `/orders/:id` without one, `req.path` is `{}` and `req.path.id` is `undefined`, like any other undeclared request field. Declare each parameter the handler reads, with its validator.
 
 The request body is read for `POST`, `PUT`, `PATCH` and `QUERY` only: RFC 9110 gives a `GET`, `HEAD`, `DELETE` or `OPTIONS` body no meaning. A route of those methods that declares `body` or `files` fields, or reads `body.*`, `rawBody` or `files.*` in `@withAuth` or `@accessControl`, throws an `AladoConfigurationError` with `code: 'BODY_NOT_ALLOWED'` at startup instead of refusing every request.
