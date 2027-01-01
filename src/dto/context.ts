@@ -18,7 +18,8 @@ export type Context<T> = {
   options?: ContextOptions;
   // left out: the route declares no fields
   request?: ContextRequest;
-  response: Response<Record<keyof T, any>>;
+  // for the OpenAPI document, and the fields sent when its body is a DTO class; left out: undocumented
+  response?: Response<Record<keyof T, any>>;
 };
 
 /**

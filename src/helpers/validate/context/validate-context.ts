@@ -268,7 +268,7 @@ const contextKeys: readonly string[] = [
   'response',
 ];
 
-export function validateContext(context: Context<any>, useApiDoc?: boolean) {
+export function validateContext(context: Context<any>, useApiDoc?: boolean, route: string = 'the route') {
   if (!context || typeof context !== 'object') {
     throw new Error(`Context should be an object`);
   }
@@ -311,11 +311,10 @@ export function validateContext(context: Context<any>, useApiDoc?: boolean) {
     }
   }
 
-  if (!context.response) {
-    throw new Error(`Context.response should be an object`);
+  // left out, the route is documented without a response and answers as any other
+  if (context.response !== undefined) {
+    validateContextResponse(context.response, route);
   }
-
-  validateContextResponse(context.response);
 }
 
 function validatePropertyDefinitionDoc(doc: PropertyDocumentation) {
@@ -439,17 +438,23 @@ function validateFilePropertyDefinition(filePropertyDefinition: FilePropertyDefi
   validateError('FilePropertyDefinition', requiredError, 'requiredError');
 }
 
-function validateContextResponse(response: Response<any>) {
+function validateContextResponse(response: Response<any>, route: string) {
+  const where: string = `The response declared for ${route} (@defineResponse or Context.response)`;
+  if (!response || typeof response !== 'object') {
+    throw new Error(`${where}: Context.response should be an object`);
+  }
   if (typeof response.statusCode !== 'number' || response.statusCode <= 100 || response.statusCode >= 600) {
-    throw new Error(`Response.statusCode should be a valid http response status code"`);
+    throw new Error(`${where}: Response.statusCode should be a valid http response status code`);
   }
   if (response.title && typeof response.title !== 'string') {
-    throw new Error(`Response.title should be a string`);
+    throw new Error(`${where}: Response.title should be a string`);
   }
   if (response.headers && typeof response.headers !== 'object') {
-    throw new Error(`Response.headers should be an object`);
+    throw new Error(`${where}: Response.headers should be an object`);
   }
   if (response.statusCode !== 204 && !response.body) {
-    throw new Error(`Response.body should be defined or Response.statusCode should be changed to 204 (No Content)`);
+    throw new Error(
+      `${where}: Response.body should be defined or Response.statusCode should be changed to 204 (No Content)`,
+    );
   }
 }

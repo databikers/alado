@@ -1,4 +1,4 @@
-import { Context, PropertyDefinition, RequestAuthentication } from '@dto';
+import { Context, PropertyDefinition, RequestAuthentication, Response } from '@dto';
 import { ParsingOptions } from '@options';
 import {
   accessControlRules,
@@ -96,8 +96,8 @@ function entitySchemaName(schemas: Record<string, any>, entity: string, schema: 
   return name;
 }
 
-function documentResponse(openApiMethod: string, openApiRoute: string, context: Context<any>, openApiDocObject: any) {
-  const { statusCode, headers, body, description, title, entity } = context.response;
+function documentResponse(openApiMethod: string, openApiRoute: string, declared: Response<any>, openApiDocObject: any) {
+  const { statusCode, headers, body, description, title, entity } = declared;
   const declaredType: string | undefined = headers
     ? Object.entries(headers as Record<string, string>).find(([name]) => name.toLowerCase() === 'content-type')?.[1]
     : undefined;
@@ -356,7 +356,10 @@ export function openApiDocFactory(
     openApiDocObject.paths[openApiRoute][openApiMethod].requestBody = bodyObject;
   }
   if (context.response) {
-    documentResponse(openApiMethod, openApiRoute, context, openApiDocObject);
+    documentResponse(openApiMethod, openApiRoute, context.response, openApiDocObject);
+  } else {
+    // an operation has to have a response (OpenAPI, Responses Object): "default" stands for any status
+    openApiDocObject.paths[openApiRoute][openApiMethod].responses = { default: { description: 'Not documented' } };
   }
   documentErrors(openApiDocObject.paths[openApiRoute][openApiMethod], errorsOf(context));
 }

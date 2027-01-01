@@ -83,7 +83,7 @@ function callHttpMethod(httpMethod: HttpMethod, path: string, options: HttpDecor
             },
           } as ContextOptions,
           request: injector.injected.requestMapping[key] || {},
-          response: injector.injected.responseMapping[key] || {},
+          response: injector.injected.responseMapping[key],
         },
         // `instance` is the prototype; call on the constructed controller so
         // properties set in its constructor (injected services, options) exist, and the method of

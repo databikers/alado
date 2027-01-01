@@ -288,9 +288,9 @@ export class Router {
       }
 
       takeWholeBody(context, `${method} ${clearRoutePath(uri) || '/'}`);
-      validateContext(context, this.options.openApiDoc?.enable);
+      validateContext(context, this.options.openApiDoc?.enable, `${method} ${clearRoutePath(uri) || '/'}`);
       assertWholeBodyReaders(context, `${method} ${clearRoutePath(uri) || '/'}`);
-      declared = responseDto(context.response, `${method} ${clearRoutePath(uri) || '/'}`);
+      declared = context.response && responseDto(context.response, `${method} ${clearRoutePath(uri) || '/'}`);
       routeHooks = compileHooks(context.hooks, 'Context.hooks', routeHookNames);
       routeLimit = compileRateLimit(context.rateLimit, 'Context.rateLimit', true);
 
