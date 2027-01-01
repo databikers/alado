@@ -362,7 +362,7 @@ async create(req: Request) {
 
 ### `defineResponse`
 
-Documents the expected response shape for OpenAPI output.
+Documents the response for OpenAPI output and, when `body` is a DTO class, sends only the fields the class declares.
 
 ```ts
 @defineResponse({
@@ -371,9 +371,41 @@ Documents the expected response shape for OpenAPI output.
   entity: 'User',
   description: 'User was created successfully',
   headers: { 'Content-Type': 'application/json' },
-  body: exampleUserDto,   // an instance of your DTO class
+  body: UserDto,          // or [UserDto] for a list, or an example object
 })
 ```
+
+**A DTO class filters what is sent; an example object only documents it.** With `body: UserDto`, a field the class does not declare (a `passwordHash` read from the database along with the rest) never reaches the client:
+
+```ts
+// the body of POST /users
+export class CreateUserDto {
+  @validateProperty({
+    handler: validate.string().email().required().build(),
+    error: { statusCode: 400, message: 'Invalid email' },
+  })
+  email!: string;
+
+  @validateProperty({
+    handler: validate.string().min(8).required().build(),
+    error: { statusCode: 400, message: 'Invalid password' },
+  })
+  @documentProperty({ schema: { writeOnly: true } }) // accepted in a request, never sent
+  password!: string;
+}
+
+// what is sent back: email and id
+export class UserDto extends CreateUserDto {
+  @documentProperty({ schema: { type: 'string' } })
+  id!: string;
+}
+```
+
+- **Declared** is a field with `@documentProperty` or `@validateProperty`, inherited ones included. Values are not validated or converted, only chosen. A class that declares no field stops the application at startup.
+- **Nested objects and lists** are filtered where their schema names the properties: `validate.object().shape({...})`, `validate.array().items(...)`, or `properties` / `items` in `@documentProperty`. Without them (`{ type: 'object' }`), or with `additionalProperties` / `{ allowUnknownKeys: true }`, the nested value is sent whole.
+- **When:** on the declared status, and on every `2xx` when a `2xx` is declared. Other answers (`404 { message }`) are sent as they are, and so are strings, bytes and streams.
+- **Objects with `toJSON()`** (Mongoose documents) are filtered by what it returns.
+- **`beforeSend` hooks** run after the filter: they see the filtered body, and what they add is sent.
 
 The body schema is published under `components.schemas` with the name in `entity`; routes that name the same entity share one schema; one that describes a different body under the same name gets a suffix (`User_2`). Without `entity`, the schema is named after the route (`POST /users` answering 201 gives `PostUsers201`, `GET /users/:id` gives `GetUsersById200`), so two routes never overwrite each other's schema; routes whose names come out the same (`/user-list` and `/user_list`) get a suffix (`GetUserList200_2`). Characters OpenAPI does not allow in a component name are replaced in `entity` (`'User Profile'` → `User_Profile`). `description` falls back to `title`, then to `"<status> response"` (OpenAPI requires one). In the `body` example, an array is documented by its first item, `null` as nullable, a `Date` as a date-time string, and nested objects by their properties; an object that has schema keywords only and names a schema type (`{ type: 'string', format: 'uuid' }`) is taken as a schema written by hand. A 204 or 304 response is documented without content, and an object body without a `Content-Type` as `application/json`, the type it is sent with.
 
