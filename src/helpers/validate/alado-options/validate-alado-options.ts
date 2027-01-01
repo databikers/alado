@@ -281,6 +281,12 @@ function validateParsing(options: AladoServerOptions) {
   }
 }
 
+function validateValidationErrors({ validationErrors }: AladoServerOptions) {
+  if (validationErrors !== undefined && validationErrors !== 'first' && validationErrors !== 'all') {
+    throw new Error("AladoServerOptions.validationErrors should be 'first' or 'all'");
+  }
+}
+
 function validateHandlerTimeout(options: AladoServerOptions) {
   const { handlerTimeoutMs } = options;
   if (handlerTimeoutMs !== undefined && !(Number.isFinite(handlerTimeoutMs) && handlerTimeoutMs >= 0)) {
@@ -340,6 +346,7 @@ export function validateAladoOptions(options: AladoServerOptions) {
   validateTrustProxy(options);
   validateCaseSensitiveRoutes(options);
   validateParsing(options);
+  validateValidationErrors(options);
   validateHandlerTimeout(options);
   validateSsl(options);
 }

@@ -15,6 +15,7 @@ export type RequestProcessorOptions = {
   parsing?: ParsingOptions;
   handlerTimeoutMs?: number;
   bodyIdleTimeoutMs?: number;
+  validationErrors?: 'first' | 'all';
   // shared with the server: `stopping` is true from stop() until the next start()
   lifecycle?: ServerLifecycle;
   // the server's hooks, checked and as lists; undefined without hooks

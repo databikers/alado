@@ -1,6 +1,7 @@
 export {
   AladoConfigurationError,
   HttpError,
+  FieldError,
   AccessControlConfig,
   AccessControlAlternative,
   ContextAccessControl,

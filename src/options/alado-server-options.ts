@@ -27,6 +27,9 @@ export type AladoServerOptions = {
   // how long reading a request body may wait for its next part, in milliseconds (default 30 000, then
   // 408 and the connection is closed); 0 for no limit
   bodyIdleTimeoutMs?: number;
+  // what a request that fails validation is told: 'first' (default), the error of the first refused field,
+  // or 'all', which checks every field and adds the list: { message, errors: [{ field, message }] }
+  validationErrors?: 'first' | 'all';
   // how long stop() waits for the requests and streams that are running, in milliseconds (default
   // 60 000, or handlerTimeoutMs when that is longer), then their connections are closed; 0 for no limit
   stopTimeoutMs?: number;

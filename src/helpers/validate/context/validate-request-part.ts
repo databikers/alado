@@ -1,6 +1,7 @@
-import { ContextRequest, PropertyDefinition, RegisteredContext } from '@dto';
+import { AladoServerError, ContextRequest, PropertyDefinition, RegisteredContext } from '@dto';
 import { readsRoot } from '../built-in/root-input';
 import { isPrevalidated, validationRoot, validatorInput } from './request-input';
+import { RefusedFields } from './refused-fields';
 
 const nonProcessingRequestParts: Set<string> = new Set(['files']);
 // parts that keep undeclared fields even when allowUnknownFields is off
@@ -39,6 +40,8 @@ export function validateRequestPart(
   request: any,
   // gets the exception of a validator or transform that throws (the client gets the field's error)
   onError?: (error: Error) => void,
+  // given: a refused field is added here and the next one is checked, instead of being the answer
+  refused?: RefusedFields,
 ): RequestPartError | Promise<RequestPartError> {
   if (nonProcessingRequestParts.has(key)) {
     return;
@@ -61,9 +64,14 @@ export function validateRequestPart(
   if (part === undefined || part === null || part === '') {
     request[key] = {};
   } else if (typeof part !== 'object' || Array.isArray(part)) {
-    return { statusCode: 400, message: `Invalid request ${key}: an object is expected` };
+    const error = { statusCode: 400, message: `Invalid request ${key}: an object is expected` };
+    if (refused) {
+      refused.add(key, error);
+      return;
+    }
+    return error;
   }
-  return validateDeclaredProperties(key, context, request, onError);
+  return validateDeclaredProperties(key, context, request, onError, refused);
 }
 
 /**
@@ -203,10 +211,14 @@ async function finishAsync(
   pending: Promise<RequestPartError>,
   root: Record<string, unknown> | undefined,
   onError?: (error: Error) => void,
+  refused?: RefusedFields,
 ): Promise<RequestPartError> {
   let error: RequestPartError = await pending;
   if (error) {
-    return error;
+    if (!refused) {
+      return error;
+    }
+    refused.add(`${key}.${properties[index]}`, error);
   }
   for (let i: number = index + 1; i < properties.length; i++) {
     const property: string = properties[i];
@@ -219,7 +231,10 @@ async function finishAsync(
       onError,
     );
     if (error) {
-      return error;
+      if (!refused) {
+        return error;
+      }
+      refused.add(`${key}.${property}`, error);
     }
   }
   stripUnknownFields(key, context, request);
@@ -230,6 +245,7 @@ function validateDeclaredProperties(
   context: RegisteredContext<any>,
   request: any,
   onError?: (error: Error) => void,
+  refused?: RefusedFields,
 ): RequestPartError | Promise<RequestPartError> {
   const definitions: any = context.request[key];
   const properties: string[] = Object.keys(definitions);
@@ -238,10 +254,23 @@ function validateDeclaredProperties(
     const property: string = properties[i];
     const result = validateProperty(key, property, definitions[property] as PropertyDefinition, request, root, onError);
     if (isThenable(result)) {
-      return finishAsync(key, context, request, properties, i, result as Promise<RequestPartError>, root, onError);
+      return finishAsync(
+        key,
+        context,
+        request,
+        properties,
+        i,
+        result as Promise<RequestPartError>,
+        root,
+        onError,
+        refused,
+      );
     }
     if (result) {
-      return result;
+      if (!refused) {
+        return result as RequestPartError;
+      }
+      refused.add(`${key}.${property}`, result as AladoServerError);
     }
   }
   stripUnknownFields(key, context, request);

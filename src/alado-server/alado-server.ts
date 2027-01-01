@@ -81,6 +81,20 @@ export class AladoServer {
     // a deep copy: a shallow one would share `paths` and `components` with every other instance in
     // the process, so one server's swagger.json would list the routes of all of them
     this.openApiDocObject = { ...structuredClone(defaultOpenApiDocObject), info: options.openApiDoc?.info || {} };
+    if (options.validationErrors === 'all') {
+      this.openApiDocObject.components.schemas.Error.properties.errors = {
+        type: 'array',
+        description: 'Every refused field, when the request is not valid',
+        items: {
+          type: 'object',
+          properties: { field: { type: 'string', example: 'body.email' }, message: { type: 'string' } },
+          required: [
+            'field',
+            'message',
+          ],
+        },
+      };
+    }
     this.router = new Router(
       {
         cors: {
@@ -124,6 +138,7 @@ export class AladoServer {
         handlerTimeoutMs: options.handlerTimeoutMs ?? defaultHandlerTimeoutMs,
         // 0 explicitly disables the limit
         bodyIdleTimeoutMs: options.bodyIdleTimeoutMs ?? defaultBodyIdleTimeoutMs,
+        validationErrors: options.validationErrors,
         parsing: {
           repeatedFiles: options.parsing?.repeatedFiles ?? 'last',
           maxFilesPerField: options.parsing?.maxFilesPerField ?? 1,

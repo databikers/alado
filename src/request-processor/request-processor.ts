@@ -48,6 +48,7 @@ import {
   DeadlineTracker,
   Deadline,
   RateLimiter,
+  RefusedFields,
   rateLimitClient,
 } from '@helper';
 import { malformedPathError } from '../router/router';
@@ -107,6 +108,10 @@ export function swaggerIndexHtml(html: string, docsRoute: string, title: string 
     /<head([^>]*)>/i,
     (head: string) => `${head}\n    ${base}${withTitle ? '' : `\n    ${titleTag}`}`,
   );
+}
+
+function errorBody({ message, errors }: AladoServerError): object {
+  return errors ? { message, errors } : { message };
 }
 
 /** The statusCode of a thrown value, read as the one of a returned response is: '404' is 404. */
@@ -990,14 +995,14 @@ export class RequestProcessor {
       res.destroy();
       return;
     }
-    const { statusCode, message } = error;
+    const { statusCode } = error;
     // a writeHead() that threw (an invalid header value from the handler) has already set the reason
     // phrase of its own status: "500 OK" would go out. Empty: Node uses the one of this status
     res.statusMessage = '';
     return this.respond(res, {
       statusCode,
       headers: { ...this.options.headers, ...headers, 'Content-Type': 'application/json' },
-      body: { message },
+      body: errorBody(error),
     });
   }
 
@@ -1054,7 +1059,7 @@ export class RequestProcessor {
       {
         statusCode: error.statusCode,
         headers: { ...extraHeaders, 'Content-Type': 'application/json' },
-        body: { message: error.message },
+        body: errorBody(error),
       },
       backgroundHeaders,
       label,
@@ -1624,13 +1629,19 @@ export class RequestProcessor {
           }
           await readBody();
           // Validate request
+          const refused: RefusedFields | undefined =
+            this.options.validationErrors === 'all' ? new RefusedFields() : undefined;
           for (const key in context.request) {
             if (key === 'body' && wholeBody(context) !== undefined) {
               // a string or bytes: no fields to check, or to remove
               continue;
             }
-            const result = validateRequestPart(key as keyof ContextRequest, context, request, (e: Error) =>
-              this.logError(e, 500, req),
+            const result = validateRequestPart(
+              key as keyof ContextRequest,
+              context,
+              request,
+              (e: Error) => this.logError(e, 500, req),
+              refused,
             );
             // only await when validators actually ran; a plain value needs no microtask
             let error: AladoServerError | undefined;
@@ -1649,10 +1660,14 @@ export class RequestProcessor {
           }
           // Validate request (files)
           if (context.request.files) {
-            const error: AladoServerError | undefined = validateRequestFiles(context, request);
+            const error: AladoServerError | undefined = validateRequestFiles(context, request, refused);
             if (error) {
               return this.sendError(res, request, routeHooks, error, backgroundHeaders, label);
             }
+          }
+          const invalid: AladoServerError | undefined = refused?.toError();
+          if (invalid) {
+            return this.sendError(res, request, routeHooks, invalid, backgroundHeaders, label);
           }
           try {
             const before: BeforeHandlerHook[] | undefined = hooks?.beforeHandler;
