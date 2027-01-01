@@ -1677,6 +1677,9 @@ export class RequestProcessor {
               response = isThenable(pending) ? await pending : pending;
             }
             assertHandlerResponse(response, `${method} ${uri || '/'}`);
+            if (route.responseFilter !== undefined) {
+              response = route.responseFilter(response);
+            }
             return this.send(res, request, routeHooks, response, backgroundHeaders, label);
           } catch (e: any) {
             if (timedOut) {

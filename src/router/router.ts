@@ -27,6 +27,7 @@ import {
   routeHookNames,
   compileRateLimit,
   RateLimiter,
+  responseDto,
   validateContext,
   safeLog,
 } from '@helper';
@@ -230,6 +231,7 @@ export class Router {
   ) {
     let routeHooks: CompiledHooks | undefined;
     let routeLimit: RateLimit | false | undefined;
+    let declared: ReturnType<typeof responseDto>;
     try {
       if (!httpMethods.includes(method)) {
         throw new Error(`Method should be on of ${httpMethods.join(', ')}`);
@@ -284,6 +286,7 @@ export class Router {
       }
 
       validateContext(context, this.options.openApiDoc?.enable);
+      declared = responseDto(context.response, `${method} ${clearRoutePath(uri) || '/'}`);
       routeHooks = compileHooks(context.hooks, 'Context.hooks', routeHookNames);
       routeLimit = compileRateLimit(context.rateLimit, 'Context.rateLimit', true);
 
@@ -328,7 +331,13 @@ export class Router {
 
     if (this.options.openApiDoc?.enable && !context?.options?.isHidden) {
       try {
-        openApiDocFactory(openApiMethod, openApiRoute, context, this.openApiDocObject, this.options.parsing);
+        openApiDocFactory(
+          openApiMethod,
+          openApiRoute,
+          declared ? { ...context, response: declared.response } : context,
+          this.openApiDocObject,
+          this.options.parsing,
+        );
       } catch (e) {
         // no half-built operation of a route that does not exist
         delete this.openApiDocObject.paths[openApiRoute]?.[openApiMethod];
@@ -421,6 +430,9 @@ export class Router {
     data.limitKey = `|${this.revision}`;
     if (routeLimit !== undefined) {
       data.limiter = routeLimit === false ? false : new RateLimiter(routeLimit.requests, routeLimit.windowMs);
+    }
+    if (declared !== undefined) {
+      data.responseFilter = declared.filter;
     }
     if (routeHooks !== undefined) {
       data.hooks = routeHooks;
@@ -590,6 +602,7 @@ export class Router {
       hooks: data.hooks,
       limiter: data.limiter,
       limitKey: data.limitKey,
+      responseFilter: data.responseFilter,
       allowedMethods: this.options.cors?.allowedMethods?.get(data.optionsDataKey as string),
     };
   }

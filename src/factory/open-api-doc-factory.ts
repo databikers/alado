@@ -4,20 +4,12 @@ import {
   accessControlRules,
   authAlternatives,
   docObjectSetter,
+  fieldSchema,
   isOpenApiDocObject,
+  isStructured,
   jsonValue,
-  schemaOfValidator,
+  propertySchema,
 } from '@helper';
-
-// media types whose body is described property by property (the media type without parameters)
-function isStructured(mediaType: string): boolean {
-  return (
-    mediaType === 'application/json' ||
-    mediaType === 'application/xml' ||
-    mediaType === 'text/xml' ||
-    /^application\/[\w.+-]+\+(json|xml)$/.test(mediaType)
-  );
-}
 
 // statuses that never carry content (RFC 9110 15.3.5, 15.4.5)
 const noContentStatuses: Set<number> = new Set([
@@ -168,31 +160,6 @@ function securityScheme(openApiDocObject: any, inputProperty: string): string | 
     };
   }
   return name;
-}
-
-/**
- * The schema of a declared field: the one its validator describes, with the keys given in
- * @documentProperty on top, or `{}` (any value) when neither says anything. OpenAPI requires a
- * schema on every parameter.
- */
-function fieldSchema(definition: any): any {
-  return {
-    ...(schemaOfValidator(definition?.validation?.handler) || {}),
-    ...(definition?.openApiDoc?.schema || {}),
-  };
-}
-
-// a body property: its schema with the documented description and example, which have no other place
-function propertySchema(definition: any): any {
-  const schema: any = fieldSchema(definition);
-  const doc: any = definition?.openApiDoc;
-  if (doc?.description !== undefined) {
-    schema.description = doc.description;
-  }
-  if (doc?.example !== undefined) {
-    schema.example = doc.example;
-  }
-  return schema;
 }
 
 // per document: operationId -> the operation ("get /items") that has it

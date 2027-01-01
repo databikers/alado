@@ -1,5 +1,6 @@
 import { RegisteredContext } from './context';
 import { Request } from './request';
+import { Response } from './response';
 import { CompiledHooks, RouteInfo } from './hooks';
 
 export type Route<T> = {
@@ -20,6 +21,8 @@ export type Route<T> = {
   limiter?: RouteLimiter | false;
   // what tells this route from the others in a key of the server's limit (perEndpoint)
   limitKey?: string;
+  // keeps undeclared fields out of the answer; set when the response is declared with a DTO class
+  responseFilter?: (response: Response<any>) => Response<any>;
 };
 
 /** The counters of a route's own limit (a RateLimiter). */
