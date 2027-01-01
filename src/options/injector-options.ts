@@ -12,7 +12,8 @@ import {
 export type InjectorOptions = {
   appMapping: Record<string, AladoServer>;
   shadowAppMapping: Record<string, any>;
-  authMapping: Record<string, ContextAuth>;
+  // false: @withAuth(false), no authentication whatever the @controller says
+  authMapping: Record<string, ContextAuth | false>;
   accessControlMapping: Record<string, ContextAccessControl>;
   hooksMapping: Record<string, RouteHooks>;
   rateLimitMapping: Record<string, RouteRateLimit>;

@@ -9,10 +9,13 @@ import { assertDeclaredOnce, assertNotRegistered } from './registered-members';
  * `@withAuth(bearer, apiKey)` lets in a valid bearer token or a valid API key. An array argument is
  * a group whose strategies must all pass: `@withAuth([apiKey, bearer])` needs both, and
  * `@withAuth([apiKey, bearer], basic)` needs both of them or basic. Alternatives are tried in order
- * and the first that passes wins; see allOf() for a group that is harder to misread.
+ * and the first that passes wins; see allOf() for a group that is harder to misread. `@withAuth(false)`
+ * leaves a route open whose @controller has auth.
  */
-export function withAuth(...alternatives: AuthAlternative[]) {
+export function withAuth(...strategies: AuthAlternative[] | [false]) {
   initializeInjector();
+  const open: boolean = strategies.length === 1 && strategies[0] === false;
+  const alternatives: AuthAlternative[] = open ? [] : (strategies as AuthAlternative[]);
   // an import cycle gives undefined where the strategy is meant to be: the route was registered without
   // any authentication, open to every request. Refused where the decorator is written
   alternatives.forEach((alternative: unknown, i: number) => {
@@ -34,6 +37,10 @@ export function withAuth(...alternatives: AuthAlternative[]) {
     const key = memberKey(controller, method);
     assertNotRegistered(key, 'withAuth');
     assertDeclaredOnce(key, 'withAuth');
+    if (open) {
+      injector.injected.authMapping[key] = false;
+      return;
+    }
     // one strategy is kept as it is, so a route with a single one is configured exactly as before
     injector.injected.authMapping[key] =
       alternatives.length === 1 && !Array.isArray(alternatives[0]) ? alternatives[0] : alternatives;

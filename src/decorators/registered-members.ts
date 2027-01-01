@@ -9,6 +9,10 @@ export function markRegistered(key: string): void {
   registeredMembers.add(key);
 }
 
+export function isRegistered(key: string): boolean {
+  return registeredMembers.has(key);
+}
+
 export function assertNotRegistered(key: string, decorator: string): void {
   if (registeredMembers.has(key)) {
     throw new Error(

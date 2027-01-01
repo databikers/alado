@@ -1,10 +1,12 @@
 import { DEFAULT_ID, HttpMethod } from '@const';
 import { injector } from '@injector';
 import { AladoServer } from '@alado';
+import { ContextAuth } from '@dto';
 import { ContextOptions, HttpDecoratorOptions } from '@options';
 import { initializeInjector } from './initialize-injector';
 import { memberKey } from './class-key';
 import { ControllerInstances, controllerInstances } from './controller-instances';
+import { ControllerConfig, controllerConfig, joinPath } from './controller';
 import { markRegistered } from './registered-members';
 
 /** A route declared before its application exists, with what tells whether a subclass declares it again. */
@@ -45,7 +47,6 @@ function checkOptions(route: string, options: HttpDecoratorOptions): void {
 function callHttpMethod(httpMethod: HttpMethod, path: string, options: HttpDecoratorOptions = {}) {
   checkOptions(`${httpMethod} ${path}`, options);
   initializeInjector();
-  const defaultDescription: string = `${httpMethod} ${path}`;
   const normalizedMethod: string = httpMethod.toLowerCase();
   const appId: string = options?.appId || DEFAULT_ID;
   const app: AladoServer = injector.injected.appMapping[appId];
@@ -62,11 +63,19 @@ function callHttpMethod(httpMethod: HttpMethod, path: string, options: HttpDecor
     }
     const fn = (app: AladoServer): void => {
       const instances: ControllerInstances = controllerInstances(app);
+      // the class that answers the route, which may extend the one that declares it: its @controller counts
+      const owner: object =
+        (instances.byPrototype.get(instance) as object | undefined)?.constructor ?? instance.constructor;
+      const shared: Partial<ControllerConfig> = controllerConfig(owner);
+      const fullPath: string = joinPath(shared.prefix, path);
+      const defaultDescription: string = `${httpMethod} ${fullPath}`;
+      // false: @withAuth(false), a route left open in a controller with auth
+      const auth: ContextAuth | false | undefined = injector.injected.authMapping[key] ?? shared.auth;
       app[normalizedMethod as 'post' | 'query' | 'get' | 'put' | 'patch' | 'delete' | 'head'](
-        path,
+        fullPath,
         {
           title: options.title || defaultDescription,
-          auth: injector.injected.authMapping[key] || undefined,
+          auth: auth || undefined,
           accessControl: injector.injected.accessControlMapping[key] || undefined,
           hooks: injector.injected.hooksMapping[key] || undefined,
           // ?? and not ||: false (no limit for this route) is a value
@@ -79,7 +88,12 @@ function callHttpMethod(httpMethod: HttpMethod, path: string, options: HttpDecor
             openApiDoc: {
               description: options.description || defaultDescription,
               operationId: defaultDescription,
-              tags: options.tags || [],
+              tags: [
+                ...new Set([
+                  ...(shared.tags ?? []),
+                  ...(options.tags ?? []),
+                ]),
+              ],
             },
           } as ContextOptions,
           request: injector.injected.requestMapping[key] || {},

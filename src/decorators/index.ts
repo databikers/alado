@@ -10,3 +10,4 @@ export * from './define-response';
 export { get, query, post, put, patch, del, head } from './http';
 export * from './hooks';
 export * from './rate-limit';
+export { controller, ControllerOptions } from './controller';

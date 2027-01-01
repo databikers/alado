@@ -48,6 +48,8 @@ export { HttpMethod, httpStatus, ContentType } from '@const';
 export { validate, eventStream, EventSender, EventStreamOptions, ServerSentEvent } from '@helper';
 export {
   initializeApplication,
+  controller,
+  ControllerOptions,
   defineRequest,
   defineResponse,
   fileUploadProperty,
