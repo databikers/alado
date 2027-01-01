@@ -18,6 +18,7 @@
 - [Controllers](#controllers)
   - [HTTP Method Decorators](#http-method-decorators)
   - [defineRequest](#definerequest)
+  - [Typed requests](#typed-requests)
   - [defineResponse](#defineresponse)
   - [withAuth](#withauth)
   - [accessControl](#accesscontrol)
@@ -357,15 +358,70 @@ Declares and validates the incoming request shape.
 })
 ```
 
-Each value is a DTO class whose properties carry `@validateProperty`, `@documentProperty`, etc.
+Each value is a DTO class whose properties carry `@validateProperty`, `@documentProperty`, etc. `body` can also be `String` or `Buffer`: see [Typed requests](#typed-requests).
 
 **Example:**
 
 ```ts
 @post('/user', { tags: ['User'] })
 @defineRequest({ body: CredentialsDto })
-async create(req: Request) {
-  console.log(req.body); // typed, validated CredentialsDto fields
+async create(req: TypedRequest<{ body: CredentialsDto }>) {
+  console.log(req.body.email); // string, validated
+}
+```
+
+---
+
+### Typed requests
+
+`TypedRequest` gives the handler the types of what `@defineRequest` declares (3.14.0). Name the same classes:
+
+```ts
+import { patch, defineRequest, TypedRequest } from 'alado';
+
+@patch('/user/:id')
+@withAuth(bearerAuth)
+@defineRequest({ path: IdDto, body: UserDto })
+async update(req: TypedRequest<{ path: IdDto; body: UserDto; auth: { user: User } }>) {
+  req.path.id;      // number, as IdDto says
+  req.body.email;   // string
+  req.body.emial;   // does not compile
+  req.auth.user.id; // string
+}
+```
+
+**The two are compared when you compile:** a handler that reads a part `@defineRequest` does not declare, or declares with another class, is an error that names the part. `auth` and `state` are not compared: they are what your auth handlers and hooks put there. `Request` is unchanged, and handlers that use it compile as before.
+
+The body, by what the client sends:
+
+| Body                               | `@defineRequest`                     | `TypedRequest`                       | `req.body`                                                                    |
+| ---------------------------------- | ------------------------------------ | ------------------------------------ | ----------------------------------------------------------------------------- |
+| JSON, urlencoded form              | `{ body: UserDto }`                  | `{ body: UserDto }`                  | The declared fields                                                           |
+| XML                                | `{ body: PaymentDto }`               | `{ body: PaymentDto }`               | The declared fields; type elements with `XmlElement` and `XmlText`, see below |
+| Multipart form                     | `{ body: UserDto, files: FilesDto }` | `{ body: UserDto; files: FilesDto }` | The text fields; each file is an `UploadedFile` in `req.files`                |
+| Text (plain, CSV, GraphQL, NDJSON) | `{ body: String }`                   | `{ body: string }`                   | The text as it was sent                                                       |
+| Binary, or a signed webhook        | `{ body: Buffer }`                   | `{ body: Buffer }`                   | The exact bytes                                                               |
+
+- **`body: String`** takes any text type, JSON, XML and urlencoded included, and parses none of them. Without a body it is `''`. A binary or multipart body gets `415`. An NDJSON or other type alado does not know is text.
+- **`body: Buffer`** takes any type, and nothing is decoded: a signature computed over the bytes matches. Without a body it is an empty `Buffer`.
+- Neither has fields, so a route that combines one with `files`, or reads `body.token` in `@withAuth` or `@accessControl`, throws an `AladoConfigurationError` with `code: 'WHOLE_BODY'` at startup.
+- **Optional fields:** mark them in the DTO (`nick?: string`). A validator without `.required()` lets a request without the field through, and TypeScript cannot see that.
+- **Converted fields:** give the type the handler gets, after `@transformProperty` and the conversion of numbers in `path`, `query`, `headers` and forms. In XML every value is text.
+- **Headers** are read in lower case: a DTO field `'X-Page-Size'` is `req.headers['x-page-size']`.
+- **Files:** the type written in the DTO does not matter, except that a list (`docs!: UploadedFile[]`) gives `UploadedFile | UploadedFile[]`, for `parsing.repeatedFiles: 'array'`.
+
+XML elements get keys from the parser (`@attrs`, `#text`, `@ns`), and a child sent once is not a list:
+
+```ts
+import { XmlElement, XmlText } from 'alado';
+
+// <payment id="7"><amount currency="USD">100</amount><item>a</item><item>b</item></payment>
+export class PaymentDto {
+  @validateProperty({ handler: isPayment, error: { statusCode: 400, message: 'Invalid payment' } })
+  payment!: XmlElement<
+    { amount: XmlText<{ currency: string }>; item: string | string[] }, // children
+    { id: string } // attributes
+  >;
 }
 ```
 
@@ -1666,7 +1722,7 @@ serverOptions: {
 
 ### `Request`
 
-The object received in every route handler:
+The object received in every route handler ([`TypedRequest`](#typed-requests) has the types of the declared parts):
 
 | Property       | Type                           | Description                                                                    |
 | -------------- | ------------------------------ | ------------------------------------------------------------------------------ |
@@ -1687,7 +1743,7 @@ The object received in every route handler:
 
 Query strings, urlencoded bodies and multipart text fields are read the same way: a key sent more than once, or as `key[]`, gives an array of every value in order (checkboxes, multi-selects); a single key gives a string, or an array of one when the field is declared with `validate.array()`. A field declared with `validate.string()` therefore refuses a repeated value instead of keeping one of them. Form fields sent empty are kept as `''`; empty query values are skipped.
 
-Text bodies are read as UTF-8. A body with a binary `Content-Type` (`application/octet-stream`, `image/*`, `audio/*`, `video/*`, `font/*`, `application/pdf`, `application/zip`, `application/gzip`, tar, 7z, rar, Office and OpenDocument files, wasm, parquet, avro, protobuf, msgpack, cbor) is not text: it is given as its exact bytes in `rawBodyBytes` (a `Buffer`), with `body` left `{}` and `rawBody` unset. The route needs `rawBody: true` (or body fields) to read it, as for any body. A compressed body (`Content-Encoding` other than `identity`) gets `415 Unsupported Content-Encoding`, and a text body declaring a charset other than UTF-8 gets `415 Unsupported charset`.
+Text bodies are read as UTF-8. A body with a binary `Content-Type` (`application/octet-stream`, `image/*`, `audio/*`, `video/*`, `font/*`, `application/pdf`, `application/zip`, `application/gzip`, tar, 7z, rar, Office and OpenDocument files, wasm, parquet, avro, protobuf, msgpack, cbor) is not text: it is given as its exact bytes in `rawBodyBytes` (a `Buffer`), with `body` left `{}` (the bytes too with `body: Buffer`) and `rawBody` unset. The route needs `rawBody: true` (or body fields) to read it, as for any body. A compressed body (`Content-Encoding` other than `identity`) gets `415 Unsupported Content-Encoding`, and a text body declaring a charset other than UTF-8 gets `415 Unsupported charset`.
 
 `body` is missing only when the request has no body: an empty body without a `Content-Type`. An empty `text/plain` (or other text) body is `''`, an empty JSON, XML, urlencoded or multipart body `{}`, and a JSON body of `false`, `0`, `""` or `null` is that value.
 
