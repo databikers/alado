@@ -643,6 +643,15 @@ class CredentialsDto {
 }
 ```
 
+A validator can be given on its own. A refused field is then answered with `400` and `Invalid <field>`; the same happens with `{ handler }` without `error`:
+
+```ts
+class CredentialsDto {
+  @validateProperty(validate.string().email().required().build())
+  email!: string; // 400 { "message": "Invalid email" }
+}
+```
+
 - `handler` receives the raw value and must return `boolean | Promise<boolean>`
 - returning `false` → framework returns the configured `error` automatically
 - `handler` is called with `this` bound to the full `Request` object — you can access `this.auth`, `this.query`, etc.
