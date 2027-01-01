@@ -243,6 +243,17 @@ export class Router {
         throw new Error(`uri should be a string`);
       }
 
+      // "*", "**", "*rest" and "file*" match the rest of a path or a segment in other frameworks: here
+      // "/files/*" answered a request for "/files/*" only, and nothing said so. Inside a segment ("/c*d")
+      // it is a character like any other
+      if (splitPath(clearRoutePath(uri)).some((part: string) => part.startsWith('*') || part.endsWith('*'))) {
+        throw new AladoConfigurationError(
+          'WILDCARD_PATH',
+          `Route ${method} ${clearRoutePath(uri)}: alado has no wildcard routes, and "*" would match that character ` +
+            `only. Declare a parameter for each segment ("/files/:folder/:name")`,
+        );
+      }
+
       // the docs page, its swagger.json and Swagger UI's files are answered before any route
       if (
         this.options.openApiDoc?.enable &&

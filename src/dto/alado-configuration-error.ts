@@ -4,6 +4,7 @@ export type AladoConfigurationErrorCode =
   | 'HEADER_DECLARED_TWICE'
   | 'BODY_NOT_ALLOWED'
   | 'INVALID_PATH_PARAMETER'
+  | 'WILDCARD_PATH'
   | 'DECORATOR_REPEATED'
   | 'WHOLE_BODY';
 
