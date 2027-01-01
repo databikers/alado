@@ -1,6 +1,7 @@
 import { AladoServerOptions, CorsOptions, OpenApiDoc, OpenApiDocInfo } from '@options';
 import { AladoServerLogger } from '@dto';
 import { validateHeaderName, validateHeaderValue } from 'http';
+import { maxTimerMs } from '@const';
 import { framingHeaders, validateSecurityHeaders } from '../../service/security-headers';
 
 function validatePort(port: number) {
@@ -289,6 +290,16 @@ function validateHandlerTimeout(options: AladoServerOptions) {
   const { bodyIdleTimeoutMs } = options;
   if (bodyIdleTimeoutMs !== undefined && !(Number.isFinite(bodyIdleTimeoutMs) && bodyIdleTimeoutMs >= 0)) {
     throw new Error('AladoServerOptions.bodyIdleTimeoutMs should be a number of milliseconds, 0 for no limit');
+  }
+  const { stopTimeoutMs } = options;
+  // setTimeout() takes a longer delay for 1 ms: every running request would be cut off at once
+  if (
+    stopTimeoutMs !== undefined &&
+    !(Number.isFinite(stopTimeoutMs) && stopTimeoutMs >= 0 && stopTimeoutMs <= maxTimerMs)
+  ) {
+    throw new Error(
+      `AladoServerOptions.stopTimeoutMs should be a number of milliseconds up to ${maxTimerMs}, 0 for no limit`,
+    );
   }
 }
 

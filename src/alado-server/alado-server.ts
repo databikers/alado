@@ -12,13 +12,22 @@ import {
   defaultMaxMultipartParts,
   defaultHandlerTimeoutMs,
   defaultBodyIdleTimeoutMs,
+  defaultStopTimeoutMs,
+  maxTimerMs,
   DEFAULT_ID,
 } from '@const';
 import { AladoServerOptions, CorsOptions, OpenApiDoc, ServerLifecycle } from '@options';
 import { AladoServerLogger, Context, Response } from '@dto';
 import { Router } from '@router';
 import { httpServerFactory } from '@factory';
-import { clearRoutePath, compileHooks, compileRateLimit, resolveSecurityHeaders, validateAladoOptions } from '@helper';
+import {
+  clearRoutePath,
+  compileHooks,
+  compileRateLimit,
+  resolveSecurityHeaders,
+  safeLog,
+  validateAladoOptions,
+} from '@helper';
 
 /**
  * The headers added to every response: `securityHeaders` (if any) with `headers` over them, names
@@ -48,6 +57,7 @@ export class AladoServer {
   private starting: boolean = false;
   // stop() was called and the server has not closed yet: requests that were running are being answered
   private closing: boolean = false;
+  private readonly stopTimeoutMs: number;
   // open connections, for stop(): Node waits for one that has not sent a request
   private readonly connections: Set<Socket> = new Set();
 
@@ -94,6 +104,10 @@ export class AladoServer {
     this.port = options.port;
     this.host = options.host || defaultHost;
     this.backlog = options.backlog || defaultBacklog;
+    // a handler keeps the time its own limit gives it; 0 explicitly disables this one
+    this.stopTimeoutMs =
+      options.stopTimeoutMs ??
+      Math.min(maxTimerMs, Math.max(defaultStopTimeoutMs, options.handlerTimeoutMs ?? defaultHandlerTimeoutMs));
     this.server = httpServerFactory(
       {
         router: this.router,
@@ -155,6 +169,22 @@ export class AladoServer {
       if (!(socket as Socket & { _httpMessage?: unknown })._httpMessage) {
         socket.destroy();
       }
+    }
+  }
+
+  /**
+   * stopTimeoutMs is over: closes the connections that are left. An event stream, a download nobody reads
+   * or a handler without a limit has no end of its own, and stop() waited for it until the process
+   * manager killed the process, before its callback could close a database or flush a log.
+   */
+  private endRunningConnections(): void {
+    safeLog(
+      this.logger as AladoServerLogger,
+      'log',
+      `alado: stop() waited ${this.stopTimeoutMs} ms, ${this.connections.size} connection(s) still in use are closed`,
+    );
+    for (const socket of this.connections) {
+      socket.destroy();
     }
   }
 
@@ -231,7 +261,7 @@ export class AladoServer {
    * Stops listening. `cb` is always called: with the error from close(), or at once when not
    * listening. Requests that are running are answered first; their responses carry
    * `Connection: close`, so no connection is kept alive past its last response and stop() does not
-   * wait for keepAliveTimeout.
+   * wait for keepAliveTimeout. What is still running after stopTimeoutMs is cut off.
    */
   public stop(cb?: (error?: Error) => void): Server {
     if (this.starting && !this.listening) {
@@ -259,7 +289,11 @@ export class AladoServer {
     if (this.listening) {
       this.lifecycle.stopping = true;
       this.closing = true;
+      const deadline: NodeJS.Timeout | undefined = this.stopTimeoutMs
+        ? setTimeout(() => this.endRunningConnections(), this.stopTimeoutMs)
+        : undefined;
       this.server.once('close', () => {
+        clearTimeout(deadline);
         this.closing = false;
       });
       this.server.close(cb);

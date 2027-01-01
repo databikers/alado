@@ -27,6 +27,9 @@ export type AladoServerOptions = {
   // how long reading a request body may wait for its next part, in milliseconds (default 30 000, then
   // 408 and the connection is closed); 0 for no limit
   bodyIdleTimeoutMs?: number;
+  // how long stop() waits for the requests and streams that are running, in milliseconds (default
+  // 60 000, or handlerTimeoutMs when that is longer), then their connections are closed; 0 for no limit
+  stopTimeoutMs?: number;
   // security headers on every response: true for the preset (HSTS, Referrer-Policy, X-Frame-Options,
   // CSP frame-ancestors), or an object that changes it (false leaves a header out); default none
   securityHeaders?: SecurityHeadersOption;
