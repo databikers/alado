@@ -16,6 +16,7 @@
 - [Project Structure](#project-structure)
 - [Application Setup](#application-setup)
 - [Controllers](#controllers)
+  - [controller](#controller)
   - [HTTP Method Decorators](#http-method-decorators)
   - [defineRequest](#definerequest)
   - [Typed requests](#typed-requests)
@@ -267,6 +268,37 @@ const app = initializeApplication({
 
 Controllers are plain TypeScript classes decorated with HTTP method decorators.
 
+### `controller`
+
+Puts one path in front of every route of a class, with the authentication and the tags they share (3.19.0):
+
+```ts
+import { controller, get, post, withAuth } from 'alado';
+
+@controller('/v1/users', { auth: bearerAuth, tags: ['users'] })
+export class UserController {
+  @get('/') // GET /v1/users
+  async list() {}
+
+  @get('/:id', { tags: ['profile'] }) // GET /v1/users/:id, tags: users, profile
+  async get() {}
+
+  @post('/')
+  @withAuth(adminAuth) // in place of bearerAuth
+  async create() {}
+
+  @get('/count')
+  @withAuth(false) // open to everyone
+  async count() {}
+}
+```
+
+- **`auth`** is written as in a context: one strategy, `[a, b]` for either of them, `[[a, b]]` for both. It holds for every route without a `@withAuth` of its own.
+- The prefix may have parameters (`/orgs/:orgId/users`): declare them in the path DTO of each route, as any other.
+- **A class that extends another** answers the routes it inherits under its own path. What its `@controller` leaves out (`auth`, `tags`) comes from the parent's, so a subclass cannot lose the authentication by accident.
+- The class has to be loaded before `initializeApplication()` of its `appId`; later, its routes would be registered without the prefix and the authentication, so it throws.
+- `@controller` is optional. Without it, each route has its full path, as before.
+
 ### HTTP Method Decorators
 
 ```ts
@@ -500,6 +532,8 @@ async update(req: Request) {
 ```
 
 Several strategies can be given: `@withAuth(bearerAuth, apiKeyAuth)` accepts either, `@withAuth([apiKeyAuth, bearerAuth])` needs both. See [Authentication](#authentication) for full config details and [Several strategies](#several-strategies).
+
+`@withAuth(false)` leaves a route open whose [`@controller`](#controller) has authentication.
 
 ---
 
