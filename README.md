@@ -431,6 +431,8 @@ export class PaymentDto {
 
 Documents the response for OpenAPI output and, when `body` is a DTO class, sends only the fields the class declares.
 
+It is optional: a route without it works the same and is documented with a `default` response, "Not documented", next to the errors alado knows. What it declares is checked at startup.
+
 ```ts
 @defineResponse({
   statusCode: 201,
