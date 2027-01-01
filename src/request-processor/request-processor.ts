@@ -40,6 +40,7 @@ import {
   jsonValue,
   validateRequestFiles,
   validateRequestPart,
+  openApi32,
   openApiJsonPath,
   swaggerContentTypes,
   swaggerUiAssetPath,
@@ -741,7 +742,7 @@ export class RequestProcessor {
   protected openApiJson(): string {
     const { router } = this.options;
     if (this.swaggerJson === undefined || this.swaggerJsonRevision !== router.revision) {
-      this.swaggerJson = JSON.stringify(router.openApiDocObject, jsonValue);
+      this.swaggerJson = JSON.stringify(openApi32(router.openApiDocObject), jsonValue);
       this.swaggerJsonRevision = router.revision;
     }
     return this.swaggerJson;

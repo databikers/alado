@@ -1,5 +1,7 @@
+// filled in while routes are registered, with schemas in the dialect of OpenAPI 3.0; served as 3.2
+// (see openApi32())
 export const defaultOpenApiDocObject: any = {
-  openapi: '3.0.0',
+  openapi: '3.2.0',
   info: {
     title: '',
     version: '1.0.0',
