@@ -528,6 +528,26 @@ Several rules can be given the same way as auth strategies: `@accessControl([isM
 
 ---
 
+### Cancellation
+
+`req.signal` is an `AbortSignal` that fires when the client closes the connection before it has its answer, and when `handlerTimeoutMs` is over. Pass it on, and the work stops with the request:
+
+```ts
+@get('/report')
+@defineRequest({ query: ReportDto })
+async report(req: TypedRequest<{ query: ReportDto }>) {
+  const res = await fetch(`https://api.example.com/rows?year=${req.query.year}`, { signal: req.signal });
+  return { statusCode: 200, body: await res.json() };
+}
+```
+
+For a driver that takes no signal, call `req.signal.throwIfAborted()` between its steps.
+
+- `req.signal.reason` tells the two apart: its `name` is `AbortError` (the client left) or `TimeoutError`.
+- Let the error through: alado knows a cancelled handler from a failed one and logs it with `verbose` only, as `499`.
+- Once the answer is sent, the signal stays quiet, so work you leave running after it is not cancelled.
+- `req.signal` costs nothing until it is read. A copy made with `{ ...req }` does not have it.
+
 ### Errors
 
 Throw an `HttpError`, or a plain `{ statusCode, message }` object, to answer with that status and message:
@@ -1791,22 +1811,23 @@ serverOptions: {
 
 The object received in every route handler ([`TypedRequest`](#typed-requests) has the types of the declared parts):
 
-| Property       | Type                           | Description                                                                    |
-| -------------- | ------------------------------ | ------------------------------------------------------------------------------ |
-| `request`      | `IncomingMessage`              | Raw Node.js request                                                            |
-| `ip`           | `string`                       | Client IP address                                                              |
-| `method`       | `string`                       | HTTP method                                                                    |
-| `url`          | `string`                       | Request URL                                                                    |
-| `headers`      | `IncomingHttpHeaders`          | Request headers                                                                |
-| `path`         | `Record<string, string>`       | Path parameters                                                                |
-| `query`        | `Record<string, any>`          | Query parameters                                                               |
-| `body`         | `Record<string, any>`          | Request body (POST/PUT/PATCH only)                                             |
-| `rawBody`      | `string`                       | Unparsed body string                                                           |
-| `rawBodyBytes` | `Buffer`                       | The exact bytes of a body with a binary `Content-Type`                         |
-| `files`        | `Record<string, UploadedFile>` | Uploaded files: `{ stream, size, mimetype, filename }`                         |
-| `auth`         | `Record<string, any>`          | Auth handler output                                                            |
-| `route`        | `{ method, path }`             | The route that answers, `path` as registered (`/users/:id`)                    |
-| `state`        | `Record<string, any>`          | Empty for every request; for [hooks](#hooks) and the handler to pass values on |
+| Property       | Type                           | Description                                                                          |
+| -------------- | ------------------------------ | ------------------------------------------------------------------------------------ |
+| `request`      | `IncomingMessage`              | Raw Node.js request                                                                  |
+| `ip`           | `string`                       | Client IP address                                                                    |
+| `method`       | `string`                       | HTTP method                                                                          |
+| `url`          | `string`                       | Request URL                                                                          |
+| `headers`      | `IncomingHttpHeaders`          | Request headers                                                                      |
+| `path`         | `Record<string, string>`       | Path parameters                                                                      |
+| `query`        | `Record<string, any>`          | Query parameters                                                                     |
+| `body`         | `Record<string, any>`          | Request body (POST/PUT/PATCH only)                                                   |
+| `rawBody`      | `string`                       | Unparsed body string                                                                 |
+| `rawBodyBytes` | `Buffer`                       | The exact bytes of a body with a binary `Content-Type`                               |
+| `files`        | `Record<string, UploadedFile>` | Uploaded files: `{ stream, size, mimetype, filename }`                               |
+| `auth`         | `Record<string, any>`          | Auth handler output                                                                  |
+| `route`        | `{ method, path }`             | The route that answers, `path` as registered (`/users/:id`)                          |
+| `state`        | `Record<string, any>`          | Empty for every request; for [hooks](#hooks) and the handler to pass values on       |
+| `signal`       | `AbortSignal`                  | Aborted when nobody waits for the answer any more: see [Cancellation](#cancellation) |
 
 Query strings, urlencoded bodies and multipart text fields are read the same way: a key sent more than once, or as `key[]`, gives an array of every value in order (checkboxes, multi-selects); a single key gives a string, or an array of one when the field is declared with `validate.array()`. A field declared with `validate.string()` therefore refuses a repeated value instead of keeping one of them. Form fields sent empty are kept as `''`; empty query values are skipped.
 
