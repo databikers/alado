@@ -22,6 +22,7 @@ import { Router } from '@router';
 import { httpServerFactory } from '@factory';
 import {
   clearRoutePath,
+  compileCompression,
   compileHooks,
   compileRateLimit,
   resolveSecurityHeaders,
@@ -139,6 +140,8 @@ export class AladoServer {
         // 0 explicitly disables the limit
         bodyIdleTimeoutMs: options.bodyIdleTimeoutMs ?? defaultBodyIdleTimeoutMs,
         validationErrors: options.validationErrors,
+        // checked here: an option that cannot work fails at startup, not on the first request
+        compression: compileCompression(options.compression),
         parsing: {
           repeatedFiles: options.parsing?.repeatedFiles ?? 'last',
           maxFilesPerField: options.parsing?.maxFilesPerField ?? 1,

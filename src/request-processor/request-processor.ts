@@ -5,7 +5,7 @@ import { Readable, Transform, TransformCallback, pipeline } from 'stream';
 import { isIP } from 'net';
 
 import { ContentType, HttpMethod, SWAGGER_INITIALIZER_FILE_NAME } from '@const';
-import { RequestProcessorOptions } from '@options';
+import { Compression, ContentCoding, RequestProcessorOptions } from '@options';
 import {
   AladoServerError,
   BeforeHandlerHook,
@@ -32,6 +32,10 @@ import {
   wholeBody,
   queryParser,
   clearRoutePath,
+  compressBody,
+  compressStream,
+  isCompressible,
+  negotiateCoding,
   corsAllowOrigin,
   corsStaticHeaders,
   corsVariesByOrigin,
@@ -265,6 +269,23 @@ function binaryBody(body: unknown): unknown {
     return Buffer.from(body.buffer, body.byteOffset, body.byteLength);
   }
   return body;
+}
+
+/** An ETag names exact bytes; the compressed ones are others: W/ says "the same content" (RFC 9110 8.8.1). */
+function weakenEtag(headers: HeaderValues): void {
+  for (const name of Object.keys(headers)) {
+    if (name.length === 4 && name.toLowerCase() === 'etag' && !String(headers[name]).startsWith('W/')) {
+      headers[name] = `W/${headers[name]}`;
+    }
+  }
+}
+
+function deleteHeader(headers: HeaderValues, lower: string): void {
+  for (const name of Object.keys(headers)) {
+    if (name.length === lower.length && name.toLowerCase() === lower) {
+      delete headers[name];
+    }
+  }
 }
 
 /** Passes a stream body on and fails when it is longer or shorter than `expected` bytes. */
@@ -852,16 +873,108 @@ export class RequestProcessor {
     if (this.exposesAll && backgroundHeaders !== undefined) {
       exposeByName(headers);
     }
+    const coding: ContentCoding | undefined =
+      this.options.compression === undefined
+        ? undefined
+        : this.chooseCoding(res, statusCode, headers, responseBody, isStreamBody);
     if (isStreamBody) {
       const expected: number | undefined =
         declaredLength !== undefined && res.req?.method !== HttpMethod.HEAD && statusCode !== 304
           ? Number(declaredLength)
           : undefined;
-      this.sendStream(res, statusCode, headers, responseBody, backgroundHeaders, expected);
+      this.sendStream(res, statusCode, headers, responseBody, backgroundHeaders, expected, coding);
+      return;
+    }
+    if (coding !== undefined && res.req?.method !== HttpMethod.HEAD) {
+      this.sendCompressed(res, statusCode, headers, responseBody, coding, backgroundHeaders);
       return;
     }
     res.writeHead(statusCode, headers);
     res.end(responseBody);
+  }
+
+  /**
+   * The coding this response is compressed with, its headers changed to say so, or undefined. A handler
+   * keeps a response as it is with a Content-Encoding of its own or `Cache-Control: no-transform`. A
+   * part of a file (206) is counted in the bytes of the original and never compressed.
+   */
+  private chooseCoding(
+    res: ServerResponse,
+    statusCode: number,
+    headers: HeaderValues,
+    body: string | Uint8Array | Readable | null | undefined,
+    isStream: boolean,
+  ): ContentCoding | undefined {
+    const { threshold, encodings } = this.options.compression as Compression;
+    if (body === undefined || body === null || statusCode === 206) {
+      return undefined;
+    }
+    let type: string | undefined;
+    let length: string | undefined;
+    for (const name in headers) {
+      const lower: string = name.toLowerCase();
+      if (lower === 'content-type') {
+        type = String(headers[name]);
+      } else if (lower === 'content-length') {
+        length = String(headers[name]);
+      } else if (
+        lower === 'content-encoding' ||
+        lower === 'content-range' ||
+        (lower === 'cache-control' && /(?:^|[\s,])no-transform(?:$|[\s,])/i.test(String(headers[name])))
+      ) {
+        return undefined;
+      }
+    }
+    // the length of a stream is known only when the handler gives it
+    if (type === undefined || !isCompressible(type) || (length !== undefined && Number(length) < threshold)) {
+      return undefined;
+    }
+    // also for a client that gets it uncompressed: a cache has to keep the two apart
+    mergeVary(headers, 'Accept-Encoding');
+    const coding: ContentCoding | undefined = negotiateCoding(
+      res.req?.headers['accept-encoding'] as string | undefined,
+      encodings,
+    );
+    if (coding === undefined) {
+      return undefined;
+    }
+    headers['Content-Encoding'] = coding;
+    // the length of the original; the compressed one is known once it is done. Ranges count original bytes
+    deleteHeader(headers, 'content-length');
+    deleteHeader(headers, 'accept-ranges');
+    weakenEtag(headers);
+    return coding;
+  }
+
+  private sendCompressed(
+    res: ServerResponse,
+    statusCode: number,
+    headers: HeaderValues,
+    body: string | Uint8Array,
+    coding: ContentCoding,
+    backgroundHeaders?: Record<string, string>,
+  ): void {
+    const size: number = typeof body === 'string' ? Buffer.byteLength(body) : body.byteLength;
+    compressBody(coding, body, size, (error: Error | null, compressed: Buffer) => {
+      // outside the try/catch of the request: a header value Node refuses would end the process here
+      try {
+        if (res.destroyed) {
+          return;
+        }
+        if (error) {
+          throw error;
+        }
+        res.writeHead(statusCode, { ...headers, 'Content-Length': String(compressed.byteLength) });
+        res.end(compressed);
+      } catch (e) {
+        this.logError(e as Error, 500, res.req);
+        try {
+          this.respondError(res, { statusCode: 500, message: 'Internal Server Error' }, backgroundHeaders);
+        } catch {
+          res.destroy();
+        }
+      }
+    });
   }
 
   /**
@@ -878,6 +991,7 @@ export class RequestProcessor {
     backgroundHeaders?: Record<string, string>,
     // the Content-Length the handler set: the stream has to be exactly that long
     expectedBytes?: number,
+    coding?: ContentCoding,
   ) {
     const fail = (error: unknown, clientError: AladoServerError): void => {
       stream.destroy();
@@ -929,6 +1043,9 @@ export class RequestProcessor {
       }
       if (expectedBytes !== undefined && Number.isSafeInteger(expectedBytes)) {
         steps.push(lengthGuard(expectedBytes));
+      }
+      if (coding !== undefined) {
+        steps.push(compressStream(coding));
       }
       pipeline(
         [

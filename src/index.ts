@@ -41,6 +41,7 @@ export {
   CorsOriginList,
   OpenApiDoc,
   ParsingOptions,
+  CompressionOptions,
   SecurityHeadersOption,
 } from '@options';
 export { HttpMethod, httpStatus, ContentType } from '@const';

@@ -4,6 +4,7 @@ import { OpenApiDoc } from './open-api-doc';
 import { CorsOptions } from './cors-options';
 import { ParsingOptions } from './parsing-options';
 import { SecureContextOptions } from 'tls';
+import { CompressionOptions } from './compression-options';
 
 export type AladoServerOptions = {
   port: number;
@@ -30,6 +31,9 @@ export type AladoServerOptions = {
   // what a request that fails validation is told: 'first' (default), the error of the first refused field,
   // or 'all', which checks every field and adds the list: { message, errors: [{ field, message }] }
   validationErrors?: 'first' | 'all';
+  // compresses text, JSON and XML answers (Brotli or gzip) for clients that accept it; off by default:
+  // where nginx or a CDN stands in front, let it do this
+  compression?: boolean | CompressionOptions;
   // how long stop() waits for the requests and streams that are running, in milliseconds (default
   // 60 000, or handlerTimeoutMs when that is longer), then their connections are closed; 0 for no limit
   stopTimeoutMs?: number;
