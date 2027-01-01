@@ -34,6 +34,7 @@
 - [File Uploads](#file-uploads)
 - [Hooks](#hooks)
 - [Rate Limiting](#rate-limiting)
+- [Event Streams](#event-streams)
 - [Compression](#compression)
 - [OpenAPI / Swagger](#openapi--swagger)
 - [API Reference](#api-reference)
@@ -1672,6 +1673,49 @@ async health() { ... }
 - **Hooks.** `onRequest` runs before the limit; a `429` goes through `beforeSend` and is seen by `onFinished`. See [Hooks](#hooks).
 - **OpenAPI.** A route under a limit, its own or the server's, lists the `429` response.
 - **Startup.** A limit is checked when the server is created and when a route is defined: `requests` and `windowMs` are numbers from 1, and a name that is not an option (`window`) throws.
+
+---
+
+## Event Streams
+
+`eventStream()` makes a response that sends events while your function produces them (server-sent events, what `EventSource` reads and AI APIs answer with):
+
+```ts
+import { eventStream, post, defineRequest, TypedRequest } from 'alado';
+
+@post('/chat')
+@defineRequest({ body: ChatDto })
+async chat(req: TypedRequest<{ body: ChatDto }>) {
+  // before the stream starts an error is still an ordinary answer: throw new HttpError(402, '...')
+  const tokens = await this.model.stream(req.body.prompt, { signal: req.signal });
+  return eventStream(async (stream) => {
+    for await (const token of tokens) {
+      await stream.send({ event: 'token', data: { token } });
+    }
+  });
+}
+```
+
+The stream ends when the function does. The headers, the framing of events, a heartbeat and the end of the stream are taken care of.
+
+- **`stream.send({ data, event?, id?, retry? })`**: `data` is sent as text when it is a string, as JSON otherwise. Await it: it waits while the client is slow, so the events do not pile up in memory.
+- **When the client leaves**, an awaited `send()` rejects, which ends your loop, and `req.signal` fires. Neither is logged as a failure. Clean up in `finally`.
+- **A source that calls back** (an event emitter, a Redis subscription) waits for `stream.closed`:
+
+```ts
+return eventStream(async (stream) => {
+  const listener = (order: Order) => stream.send({ event: 'order', data: order });
+  orders.on('created', listener);
+  await stream.closed;
+  orders.off('created', listener);
+});
+```
+
+- **Heartbeat:** a comment every 15 seconds keeps proxies from closing a quiet stream: `eventStream(fn, { heartbeatMs: 30_000 })`, `0` for none. nginx is told not to buffer the stream (`X-Accel-Buffering: no`).
+- **Reconnecting:** `EventSource` connects again on its own and sends the last `id` it got: `req.headers['last-event-id']`.
+- **An error in the function** is logged and closes the connection: the status has been sent by then. To tell the client why, send an event of your own.
+- **Limits:** `handlerTimeoutMs` covers the handler, not the stream. `stop()` lets open streams go on for up to `stopTimeoutMs`.
+- **In the docs:** declare `@defineResponse({ statusCode: 200, headers: { 'Content-Type': 'text/event-stream' }, body: { token: 'text' } })`, with an example of the JSON in `data`. It is documented as the `itemSchema` of OpenAPI 3.2.
 
 ---
 
