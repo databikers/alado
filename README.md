@@ -34,6 +34,7 @@
 - [File Uploads](#file-uploads)
 - [Hooks](#hooks)
 - [Rate Limiting](#rate-limiting)
+- [Compression](#compression)
 - [OpenAPI / Swagger](#openapi--swagger)
 - [API Reference](#api-reference)
 
@@ -1654,6 +1655,30 @@ async health() { ... }
 
 ---
 
+## Compression
+
+`compression: true` compresses answers with Brotli or gzip, whichever the client prefers in `Accept-Encoding` (Brotli when it has no preference):
+
+```ts
+initializeApplication({
+  serverOptions: {
+    port: 3000,
+    compression: true, // or { threshold: 1024, encodings: ['br', 'gzip'] }
+  },
+  controllers: [UserController],
+});
+```
+
+It is off by default. Where nginx or a CDN stands in front, let it compress: it does so without taking CPU time from Node.
+
+- **What:** JSON, text, XML, SVG, JavaScript and the like, from `threshold` bytes (1024). Images, video, archives, `206` parts and event streams are sent as they are. The docs are compressed too.
+- **Streams** are compressed while they are sent, and every chunk leaves at once.
+- **Headers:** `Content-Encoding` and `Vary: Accept-Encoding` are set, a strong `ETag` becomes weak (`W/"..."`), and `Content-Length` is that of the compressed body.
+- **To leave one answer alone**, send it with `Cache-Control: no-transform`. An answer that already has a `Content-Encoding` is not touched.
+- **Security:** an answer that holds a secret (a CSRF token) next to text the client sent can leak the secret through its compressed size ([BREACH](https://www.breachattack.com/)). Send such answers with `no-transform`.
+
+---
+
 ## OpenAPI / Swagger
 
 Alado generates OpenAPI 3.2 documentation automatically from your decorators. No extra config needed — just enable it in server options:
@@ -1744,6 +1769,7 @@ The function is called synchronously for each CORS request, so it should return 
 | `bodyIdleTimeoutMs`   | `number`                                     | `30000` (30 s)                                                   | How long reading a request body may wait for its next part, in milliseconds. A body that stops arriving gets `408 Request body timeout` and the connection is closed; a slow but steady upload is not cut off. `0` removes the limit                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `stopTimeoutMs`       | `number`                                     | `60000` (60 s), or `handlerTimeoutMs` when longer                | How long `stop()` waits for running requests and open streams, in milliseconds; then their connections are closed. `0` removes the limit                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `validationErrors`    | `'first' \| 'all'`                           | `'first'`                                                        | What a request that fails validation is told: the first refused field, or [all of them](#validation-errors)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `compression`         | `boolean \| { threshold, encodings }`        | `false`                                                          | [Compresses](#compression) text, JSON and XML answers for clients that accept it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `headers`             | `Record<string, string>`                     | —                                                                | Headers added to every response, errors included. Checked at startup: a value that is not a string, or a name or value Node refuses (a line break, a space in a name), throws an error naming the header                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `securityHeaders`     | `boolean \| Record<string, string \| false>` | none                                                             | `true` adds HSTS, `Referrer-Policy`, `X-Frame-Options` and CSP `frame-ancestors` to every response; an object changes that set (`false` leaves a header out). `headers` and handlers win over it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `hooks`               | `Hooks`                                      | none                                                             | Functions run for every request at fixed points: `onRequest`, `beforeHandler`, `beforeSend`, `onFinished`, each one function or a list; see [Hooks](#hooks)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
