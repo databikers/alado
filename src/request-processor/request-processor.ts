@@ -57,6 +57,7 @@ import {
   rateLimitClient,
 } from '@helper';
 import { malformedPathError } from '../router/router';
+import { AladoRequest } from './alado-request';
 
 /**
  * Maps a request path (already through clearRoutePath, query string removed) to a Swagger UI
@@ -1377,7 +1378,7 @@ export class RequestProcessor {
     // body, ...) still has to carry the CORS headers, or a browser client cannot read it
     let backgroundHeaders: Record<string, string> | undefined;
     // with hooks only: the request as the hooks see it, from before routing to onFinished
-    let known: Request | undefined;
+    let known: AladoRequest | undefined;
     let routeHooks: CompiledHooks | undefined;
     let exchange: Exchange | undefined;
     // "<METHOD> <path>" for the log
@@ -1404,20 +1405,14 @@ export class RequestProcessor {
       if (hooks !== undefined) {
         label = `${method} ${uri || '/'}`;
         // the route's parts (path, query, body, ...) are filled in once a route matched
-        const request: Request = {
-          request: req,
+        const request: AladoRequest = new AladoRequest(req, res, {
           ip,
           origin,
           method: method as HttpMethod,
           url,
-          auth: {},
-          headers,
           path: {},
           query: {},
-          body: {},
-          files: {},
-          state: {},
-        };
+        });
         known = request;
         if (hooks.onFinished !== undefined) {
           exchange = { request, startedAt };
@@ -1590,21 +1585,17 @@ export class RequestProcessor {
 
         routeHooks = route.hooks;
         // one created for the server's hooks goes on, so what they left in state stays
-        const request: Request = known ?? {
-          request: req,
-          ip,
-          origin,
-          method: method as HttpMethod,
-          url,
-          auth: {},
-          headers,
-          path,
-          query,
-          body: {},
-          files: {},
-          route: route.info,
-          state: {},
-        };
+        const request: AladoRequest =
+          known ??
+          new AladoRequest(req, res, {
+            ip,
+            origin,
+            method: method as HttpMethod,
+            url,
+            path,
+            query,
+            route: route.info,
+          });
         if (known !== undefined) {
           request.path = path;
           request.query = query;
@@ -1650,6 +1641,11 @@ export class RequestProcessor {
                 this.options.handlerTimeoutMs as number,
                 backgroundHeaders,
                 req,
+              );
+              // after the answer: what it cancels may take the handler to its end at once
+              AladoRequest.abort(
+                request,
+                new DOMException(`Not answered within ${this.options.handlerTimeoutMs} ms`, 'TimeoutError'),
               );
             });
           }
@@ -1722,7 +1718,7 @@ export class RequestProcessor {
             }
             startClock();
             const authError: AladoServerError | undefined = await authenticate(context, request, (e: unknown) =>
-              this.logError(e as Error, authHandlerErrorStatus(e), req),
+              this.logError(e as Error, AladoRequest.isCancellation(request, e) ? 499 : authHandlerErrorStatus(e), req),
             );
             if (timedOut) {
               return;
@@ -1821,6 +1817,14 @@ export class RequestProcessor {
             }
             return this.send(res, request, routeHooks, response, backgroundHeaders, label);
           } catch (e: any) {
+            if (AladoRequest.isCancellation(request, e)) {
+              // request.signal did its work: the client left, or the 503 went out and was logged
+              this.logError(e, 499, req);
+              if (!timedOut && !res.destroyed) {
+                res.destroy();
+              }
+              return;
+            }
             if (timedOut) {
               // often the reason for the timeout ("connect ETIMEDOUT"): the log showed the 503 only
               this.logError(e, toClientError(e).statusCode, req);

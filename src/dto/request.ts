@@ -44,6 +44,10 @@ export interface Request {
   rawBodyBytes?: Buffer;
   // with parsing.repeatedFiles: 'array', a field sent several times (or as name[]) holds an UploadedFile[]
   files?: Record<string, UploadedFile>;
+  // aborted when the client closes the connection before it has its answer, and when handlerTimeoutMs is
+  // over: give it to fetch() and to database drivers. Every request alado gives you has it; a copy made
+  // with { ...request } does not
+  signal?: AbortSignal;
   // the route that answers the request, as registered ("/users/:id"); unset where no route matched
   route?: RouteInfo;
   // empty for every request and never read by alado: what a hook leaves here (a request id, a start

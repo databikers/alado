@@ -46,7 +46,8 @@ declare const requestShape: unique symbol;
  * @defineRequest compares: a part it does not declare, or declares with another class, does not compile.
  */
 export type TypedRequest<Shape extends RequestShape & { [K in Exclude<keyof Shape, keyof RequestShape>]: never }> =
-  Omit<Request, keyof RequestShape> & {
+  Omit<Request, keyof RequestShape | 'signal'> & {
+    signal: AbortSignal;
     path: Shape extends { path: infer T } ? Fields<T> : AnyFields;
     query: Shape extends { query: infer T } ? Fields<T> : AnyFields;
     headers: Shape extends { headers: infer T } ? HeadersOf<T> : IncomingHttpHeaders;
