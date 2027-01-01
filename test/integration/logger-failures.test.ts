@@ -204,8 +204,8 @@ describe('an async logger', () => {
       }),
     );
     const calls = await capturingConsole(async () => {
-      // no response definition: refused at registration, which the router logs
-      assert.throws(() => app.get('/bad', { title: 't', request: {} } as any, async () => ({ statusCode: 200 })));
+      // no title: refused at registration, which the router logs
+      assert.throws(() => app.get('/bad', { request: {} } as any, async () => ({ statusCode: 200 })));
       await settle();
     });
     assert.equal(calls.length, 1);

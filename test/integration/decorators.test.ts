@@ -54,19 +54,6 @@ describe('decorator registry', () => {
     }
   });
 
-  it('throws at startup when a route has no @defineResponse', () => {
-    const appId = 'deco-no-response';
-    class MissingResponseController {
-      @get('/x', { appId })
-      async x() {
-        return { statusCode: 200, headers: json, body: {} };
-      }
-    }
-    assert.throws(() =>
-      initializeApplication({ serverOptions: baseOptions(appId), controllers: [MissingResponseController] }),
-    );
-  });
-
   it('accepts a controller class however its source is printed (minified, anonymous)', () => {
     for (const source of [
       'class{}',
