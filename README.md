@@ -1,6 +1,6 @@
 # Alado [alado.tech](https://alado.tech/)
 
-> A fast, lightweight Node.js HTTP framework with built-in routing, validation, authentication, file uploads, and automatic OpenAPI 3.0 documentation. Its only runtime dependency is `swagger-ui-dist`, for the docs UI.
+> A fast, lightweight Node.js HTTP framework with built-in routing, validation, authentication, file uploads, and automatic OpenAPI 3.2 documentation. Its only runtime dependency is `swagger-ui-dist`, for the docs UI.
 
 [![npm](https://img.shields.io/npm/v/alado)](https://www.npmjs.com/package/alado)
 [![license](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
@@ -54,7 +54,7 @@ Alado sits in a unique position — it has the **simplicity of Express**, the **
 | Built-in request validation | ✅         | ❌                    | ✅ (schemas) | ✅ (pipes)  |
 | Built-in auth pipeline      | ✅         | ❌                    | ✅ (plugin)  | ✅ (guards) |
 | Built-in access control     | ✅         | ❌                    | ❌           | ✅ (guards) |
-| Auto OpenAPI 3.0 docs       | ✅         | ❌                    | ✅ (plugin)  | ✅ (plugin) |
+| Auto OpenAPI 3.2 docs       | ✅         | ❌                    | ✅ (plugin)  | ✅ (plugin) |
 | Built-in file upload        | ✅         | ❌                    | ❌           | ❌          |
 | Built-in body parsing       | ✅         | ❌ (body-parser)      | ✅           | ✅          |
 | Built-in CORS               | ✅         | ❌ (cors)             | ✅           | ✅          |
@@ -478,7 +478,7 @@ export class UserDto extends CreateUserDto {
 - **Objects with `toJSON()`** (Mongoose documents) are filtered by what it returns.
 - **`beforeSend` hooks** run after the filter: they see the filtered body, and what they add is sent.
 
-The body schema is published under `components.schemas` with the name in `entity`; routes that name the same entity share one schema; one that describes a different body under the same name gets a suffix (`User_2`). Without `entity`, the schema is named after the route (`POST /users` answering 201 gives `PostUsers201`, `GET /users/:id` gives `GetUsersById200`), so two routes never overwrite each other's schema; routes whose names come out the same (`/user-list` and `/user_list`) get a suffix (`GetUserList200_2`). Characters OpenAPI does not allow in a component name are replaced in `entity` (`'User Profile'` → `User_Profile`). `description` falls back to `title`, then to `"<status> response"` (OpenAPI requires one). In the `body` example, an array is documented by its first item, `null` as nullable, a `Date` as a date-time string, and nested objects by their properties; an object that has schema keywords only and names a schema type (`{ type: 'string', format: 'uuid' }`) is taken as a schema written by hand. A 204 or 304 response is documented without content, and an object body without a `Content-Type` as `application/json`, the type it is sent with.
+The body schema is published under `components.schemas` with the name in `entity`; routes that name the same entity share one schema; one that describes a different body under the same name gets a suffix (`User_2`). Without `entity`, the schema is named after the route (`POST /users` answering 201 gives `PostUsers201`, `GET /users/:id` gives `GetUsersById200`), so two routes never overwrite each other's schema; routes whose names come out the same (`/user-list` and `/user_list`) get a suffix (`GetUserList200_2`). Characters OpenAPI does not allow in a component name are replaced in `entity` (`'User Profile'` → `User_Profile`). `description` falls back to `title`, then to `"<status> response"` (OpenAPI requires one). In the `body` example, an array is documented by its first item, `null` as any value, a `Date` as a date-time string, and nested objects by their properties; an object that has schema keywords only and names a schema type (`{ type: 'string', format: 'uuid' }`) is taken as a schema written by hand. A 204 or 304 response is documented without content, and an object body without a `Content-Type` as `application/json`, the type it is sent with.
 
 In request bodies, fields declared with `required: true` are listed in the schema's `required` and the request body is marked required. `@withAuth` adds an `apiKey` security scheme for each strategy that reads a header or a query parameter (an optional one, `required: false`, is documented as optional); a credential read from the body or the path is documented by that field only, since OpenAPI has no security scheme for it. Several strategies are documented with the same meaning as in `@withAuth`: every alternative is one entry of the operation's `security`, and the strategies of a group share one entry (see [Several strategies](#several-strategies)).
 
@@ -1656,7 +1656,7 @@ async health() { ... }
 
 ## OpenAPI / Swagger
 
-Alado generates OpenAPI 3.0 documentation automatically from your decorators. No extra config needed — just enable it in server options:
+Alado generates OpenAPI 3.2 documentation automatically from your decorators. No extra config needed — just enable it in server options:
 
 ```ts
 const app = initializeApplication({
@@ -1681,6 +1681,8 @@ With `enable: true`, `route` (a string; `''` is the same as `'/'`) and `info` (a
 Open `http://localhost:3000/` to view the Swagger UI. The page title (the browser tab) is `Alado | <info.title>`, `Alado | My API` here, or `Alado` when `info.title` is empty.
 
 The OpenAPI document is served under `route` as well: `/docs/swagger.json` when `route` is `/docs` (`/swagger.json` only when `route` is `/`). Swagger UI's own files are served only under `route` too (for example `/docs/swagger-ui.css`), so the docs never take over paths of your API. The docs answer `HEAD` like `GET` (same status and headers, no body). With CORS enabled they carry the same CORS headers as the API, so a Swagger UI or a client generator on an allowed origin can load `swagger.json`. The docs are public: there is no auth in front of them, so enable them only where the API description may be read. Registering a `GET` or `HEAD` route on a path the docs answer (the docs page, `swagger.json`, a Swagger UI file) throws an `AladoConfigurationError` with `code: 'ROUTE_RESERVED_FOR_OPEN_API'`. If they should not be public, leave `openApiDoc` disabled in production or keep the docs route behind your proxy's access control. Only web assets from `swagger-ui-dist` are served (no `package.json`, `README` or license files).
+
+The document is OpenAPI 3.2.0 since 3.15.4, the first version with a `query` operation; before, it said 3.0.0, which does not allow one. Schemas in `@documentProperty` are written as before (`nullable: true`, `exclusiveMinimum: true`) and served in the dialect of 3.2 (`type: ['string', 'null']`, `exclusiveMinimum: 0`). Swagger UI shows and calls `QUERY` routes. A client generator that reads your `swagger.json` has to support 3.2 (or ignore the version): check yours before you upgrade.
 
 Documentation is built from:
 
