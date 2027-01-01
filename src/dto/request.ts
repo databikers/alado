@@ -8,7 +8,8 @@ export interface ContextRequest {
   headers?: Record<string, PropertyDefinition>;
   query?: Record<string, PropertyDefinition>;
   path?: Record<string, PropertyDefinition>;
-  body?: Record<string, PropertyDefinition>;
+  // the fields of the body, or String / Buffer: the handler gets the whole body as a string or as bytes
+  body?: Record<string, PropertyDefinition> | StringConstructor | BufferConstructor;
   files?: Record<string, FilePropertyDefinition>;
   // what the auth handlers wrote to request.auth, checked after authentication
   auth?: Record<string, any>;

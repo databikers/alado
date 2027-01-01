@@ -395,7 +395,7 @@ function routes(module: string): Route[] {
 
 /**
  * A module's controller: every route answers 501 until it is implemented. Add a body DTO
- * (\`alado create dto\`) to \`@defineRequest\` of the routes that read one.
+ * (\`alado create dto\`) to \`@defineRequest\` of the routes that read one, and to their \`TypedRequest\`.
  */
 export function controllerSource(module: string): string {
   const pascal: string = pascalCase(module);
@@ -409,12 +409,25 @@ export function controllerSource(module: string): string {
       const request: string = route.withId ? `\n  @defineRequest({ path: ${pascal}IdDto })` : '';
       return `  @${route.decorator}('${route.path}', { tags: ['${tag}'], title: '${route.title}' })
 ${response}${request}
-  async ${route.method}(req: Request): Promise<Response<unknown>> {
+  async ${route.method}(req: ${route.withId ? `TypedRequest<{ path: ${pascal}IdDto }>` : 'Request'}): Promise<Response<unknown>> {
     throw new HttpError(501, 'Not implemented');
   }`;
     })
     .join('\n\n');
-  return `import { HttpError, Request, Response, defineRequest, defineResponse, del, get, patch, post, put, query } from 'alado';
+  return `import {
+  HttpError,
+  Request,
+  Response,
+  TypedRequest,
+  defineRequest,
+  defineResponse,
+  del,
+  get,
+  patch,
+  post,
+  put,
+  query,
+} from 'alado';
 
 import { ${pascal}IdDto } from './dto';
 

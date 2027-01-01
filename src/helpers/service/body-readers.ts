@@ -2,6 +2,7 @@ import { HttpMethod } from '@const';
 import { Context } from '@dto';
 import { authStrategies } from './auth-alternatives';
 import { accessControlRules } from './access-control-alternatives';
+import { wholeBody } from './whole-body';
 
 // methods whose request body is read: RFC 9110 defines no meaning for a GET, HEAD, DELETE or OPTIONS body
 export const bodyMethods: ReadonlySet<string> = new Set<string>([
@@ -22,6 +23,9 @@ export function bodyReaders(context: Context<any>): string[] {
   const readers: string[] = [];
   if (context.options?.rawBody) {
     readers.push('options.rawBody');
+  }
+  if (wholeBody(context)) {
+    readers.push('body');
   }
   for (const name in context.request?.body) {
     readers.push(`body.${name}`);

@@ -4,7 +4,8 @@ export type AladoConfigurationErrorCode =
   | 'HEADER_DECLARED_TWICE'
   | 'BODY_NOT_ALLOWED'
   | 'INVALID_PATH_PARAMETER'
-  | 'DECORATOR_REPEATED';
+  | 'DECORATOR_REPEATED'
+  | 'WHOLE_BODY';
 
 /**
  * Thrown while the application is being set up (never for a request): the configuration cannot

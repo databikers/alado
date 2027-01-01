@@ -300,7 +300,7 @@ export function validateContext(context: Context<any>, useApiDoc?: boolean) {
     ] of Object.entries({ headers, path, query, body, auth })) {
       if (obj) {
         for (const prop in obj) {
-          validatePropertyDefinition(obj[prop], `${part}.${prop}`);
+          validatePropertyDefinition((obj as Record<string, PropertyDefinition>)[prop], `${part}.${prop}`);
         }
       }
     }

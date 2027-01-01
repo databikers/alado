@@ -29,6 +29,7 @@ import {
   bodyMethods,
   bodyParser,
   bodyReaders,
+  wholeBody,
   queryParser,
   clearRoutePath,
   corsAllowOrigin,
@@ -1562,6 +1563,7 @@ export class RequestProcessor {
                   fieldNames: context.options?.allowUnknownFields ? undefined : declaredFileNames(context),
                 },
                 this.bodyDeadlines,
+                wholeBody(context),
               );
             } finally {
               if (running) {
@@ -1623,6 +1625,10 @@ export class RequestProcessor {
           await readBody();
           // Validate request
           for (const key in context.request) {
+            if (key === 'body' && wholeBody(context) !== undefined) {
+              // a string or bytes: no fields to check, or to remove
+              continue;
+            }
             const result = validateRequestPart(key as keyof ContextRequest, context, request, (e: Error) =>
               this.logError(e, 500, req),
             );

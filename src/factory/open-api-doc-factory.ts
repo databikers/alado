@@ -1,4 +1,4 @@
-import { Context, RequestAuthentication } from '@dto';
+import { Context, PropertyDefinition, RequestAuthentication } from '@dto';
 import { ParsingOptions } from '@options';
 import {
   accessControlRules,
@@ -9,6 +9,8 @@ import {
   isStructured,
   jsonValue,
   propertySchema,
+  wholeBody,
+  WholeBody,
 } from '@helper';
 
 // statuses that never carry content (RFC 9110 15.3.5, 15.4.5)
@@ -249,7 +251,18 @@ export function openApiDocFactory(
         : security;
     }
   }
-  const { headers, body, path, query, files } = context.request || {};
+  const { headers, path, query, files } = context.request || {};
+  const whole: WholeBody | undefined = wholeBody(context);
+  // the router has taken body: String and body: Buffer out of it
+  const body = whole ? undefined : (context.request?.body as Record<string, PropertyDefinition> | undefined);
+  if (whole) {
+    openApiDocObject.paths[openApiRoute][openApiMethod].requestBody = {
+      content:
+        whole === 'text'
+          ? { 'text/plain': { schema: { type: 'string' } } }
+          : { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } },
+    };
+  }
   if (headers) {
     for (const header in headers) {
       openApiDocObject.paths[openApiRoute][openApiMethod].parameters.push({

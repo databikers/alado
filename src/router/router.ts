@@ -28,6 +28,8 @@ import {
   compileRateLimit,
   RateLimiter,
   responseDto,
+  takeWholeBody,
+  assertWholeBodyReaders,
   validateContext,
   safeLog,
 } from '@helper';
@@ -285,7 +287,9 @@ export class Router {
         );
       }
 
+      takeWholeBody(context, `${method} ${clearRoutePath(uri) || '/'}`);
       validateContext(context, this.options.openApiDoc?.enable);
+      assertWholeBodyReaders(context, `${method} ${clearRoutePath(uri) || '/'}`);
       declared = responseDto(context.response, `${method} ${clearRoutePath(uri) || '/'}`);
       routeHooks = compileHooks(context.hooks, 'Context.hooks', routeHookNames);
       routeLimit = compileRateLimit(context.rateLimit, 'Context.rateLimit', true);

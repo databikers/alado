@@ -12,3 +12,4 @@ export * from './alado-configuration-error';
 export * from './http-error';
 export * from './hooks';
 export * from './rate-limit';
+export * from './typed-request';

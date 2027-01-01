@@ -2,6 +2,7 @@ import { ContextOptions } from '@options';
 import { ContextAuth } from './request-authentication';
 import { Response } from './response';
 import { ContextRequest } from './request';
+import { PropertyDefinition } from './property-definition';
 import { ContextAccessControl } from './access-control-config';
 import { RouteHooks } from './hooks';
 import { RouteRateLimit } from './rate-limit';
@@ -20,5 +21,10 @@ export type Context<T> = {
   response: Response<Record<keyof T, any>>;
 };
 
-/** A context once its route is registered: the router fills in the parts of `request` left out. */
-export type RegisteredContext<T> = Context<T> & { request: ContextRequest };
+/**
+ * A context once its route is registered: the router fills in the parts of `request` left out and takes
+ * `body: String` or `body: Buffer` out of it (see wholeBody()).
+ */
+export type RegisteredContext<T> = Context<T> & {
+  request: ContextRequest & { body?: Record<string, PropertyDefinition> };
+};

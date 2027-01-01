@@ -6,6 +6,7 @@ import {
   PropertyDefinition,
   RouteHooks,
   RouteRateLimit,
+  ContextRequest,
 } from '@dto';
 
 export type InjectorOptions = {
@@ -15,7 +16,7 @@ export type InjectorOptions = {
   accessControlMapping: Record<string, ContextAccessControl>;
   hooksMapping: Record<string, RouteHooks>;
   rateLimitMapping: Record<string, RouteRateLimit>;
-  requestMapping: Record<string, Record<string, Record<string, PropertyDefinition | FilePropertyDefinition>>>;
+  requestMapping: Record<string, ContextRequest>;
   responseMapping: Record<string, any>;
   controllers: Record<string, Object>;
   propertyDefinitionsMapping: Record<string, Record<string, PropertyDefinition | FilePropertyDefinition>>;

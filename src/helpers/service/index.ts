@@ -13,3 +13,4 @@ export * from './hooks';
 export * from './rate-limiter';
 export * from './dto-definitions';
 export * from './response-dto';
+export * from './whole-body';

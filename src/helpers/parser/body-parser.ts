@@ -8,6 +8,7 @@ import { JsonDepthError, parseJson } from './json-parser';
 import { appendField } from './query-parser';
 import { FILE_SIGNATURE_BYTES, uploadedFileHeads } from '../validate/context/file-signature';
 import { Deadline, DeadlineTracker } from '../service/deadline-tracker';
+import { WholeBody } from '../service/whole-body';
 
 // "application/xml; charset=utf-8" is still XML, and so are +xml types such as SOAP 1.2's application/soap+xml
 // media type without parameters, lower-cased: "Application/JSON; charset=utf-8" -> "application/json"
@@ -448,6 +449,15 @@ export type MultipartFileOptions = {
   maxParts?: number;
 };
 
+/**
+ * A type declared in the XML (<?xml encoding="ISO-8859-1"?>) next to bytes that are not UTF-8: the decoded
+ * text has lost them.
+ */
+function isOtherXmlCharset(body: string, charset: string | undefined): boolean {
+  const declared: string | undefined = charset ? undefined : xmlEncoding(body);
+  return declared !== undefined && !utf8Charsets.has(declared) && body.includes('\ufffd');
+}
+
 const tooManyFiles: AladoServerError = { statusCode: 400, message: 'Too many files under one field name' };
 const malformedMultipart: AladoServerError = { statusCode: 400, message: 'Malformed multipart body' };
 
@@ -459,6 +469,8 @@ export async function bodyParser(
   fileOptions: MultipartFileOptions = {},
   // bodyIdleTimeoutMs (undefined: no limit)
   idleDeadlines?: DeadlineTracker,
+  // the body as one value, not parsed: its text, or its bytes
+  whole?: WholeBody,
 ) {
   const { repeatedFiles = 'last', maxFilesPerField = 0, fieldNames, maxParts = 0 } = fileOptions;
   const contentType = req.headers['content-type'];
@@ -483,7 +495,10 @@ export async function bodyParser(
   if (encoding && encoding !== 'identity') {
     throw { statusCode: 415, message: 'Unsupported Content-Encoding' } as AladoServerError;
   }
-  const binary: boolean = isBinaryContentType(contentType);
+  if (whole === 'text' && (isBinaryContentType(contentType) || mime === ContentType.FORM_DATA)) {
+    throw { statusCode: 415, message: 'Unsupported Media Type: a text body is expected' } as AladoServerError;
+  }
+  const binary: boolean = whole === 'bytes' || isBinaryContentType(contentType);
   // text is decoded as UTF-8: another declared charset would be read as garbage
   const charset: string | undefined = charsetOf(contentType);
   if (charset && !utf8Charsets.has(charset) && mime !== ContentType.FORM_DATA && !binary) {
@@ -499,7 +514,7 @@ export async function bodyParser(
   ) {
     writeContinue.call(res);
   }
-  if (mime === ContentType.FORM_DATA) {
+  if (mime === ContentType.FORM_DATA && !whole) {
     const boundary: string | null = multipartBoundary(req.headers['content-type'] as string);
     // The body is needed as one Buffer. Joining all chunks at the end holds it twice (chunks plus the
     // joined copy). With a declared Content-Length, the Buffer is allocated at its exact size once half
@@ -676,6 +691,9 @@ export async function bodyParser(
         if (binary) {
           // the exact bytes, in a Buffer of their own (never Node's pool or a socket chunk)
           result.rawBodyBytes = ownCopy(received.chunks, received.bytes);
+          if (whole) {
+            result.body = result.rawBodyBytes;
+          }
           resolve();
           return;
         }
@@ -686,7 +704,14 @@ export async function bodyParser(
         if (body.charCodeAt(0) === 0xfeff) {
           body = body.slice(1);
         }
-        if (!body && !mime) {
+        if (whole) {
+          if (isXmlContentType(contentType) && isOtherXmlCharset(body, charset)) {
+            reject({ statusCode: 415, message: 'Unsupported charset' });
+            return;
+          }
+          result.body = body;
+          resolve();
+        } else if (!body && !mime) {
           // nothing sent and no type given: there is no body (request.body stays missing). An empty
           // text/plain body is the text '', an empty JSON, XML or form body an empty object
           result.body = undefined;
@@ -719,9 +744,7 @@ export async function bodyParser(
           result.formBody = true;
           resolve();
         } else if (isXmlContentType(contentType)) {
-          const declared: string | undefined = xmlEncoding(body);
-          if (!charset && declared && !utf8Charsets.has(declared) && body.includes('\ufffd')) {
-            // <?xml encoding="ISO-8859-1"?> and bytes that are not UTF-8: the text above has lost them
+          if (isOtherXmlCharset(body, charset)) {
             reject({ statusCode: 415, message: 'Unsupported charset' });
             return;
           }
