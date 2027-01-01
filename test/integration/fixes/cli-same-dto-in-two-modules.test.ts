@@ -34,6 +34,7 @@ describe('a DTO of the same name in two modules of a generated project', () => {
         'HttpError',
         'Request',
         'Response',
+        'TypedRequest',
         'AladoServerOptions',
         'InitializeApplicationOptions',
         'defineRequest',
@@ -51,6 +52,7 @@ describe('a DTO of the same name in two modules of a generated project', () => {
       const types = [
         'Request',
         'Response<T>',
+        'TypedRequest<T>',
         'AladoServerOptions',
       ];
       writeFileSync(
