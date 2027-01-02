@@ -32,15 +32,15 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "26.6.11",
-    "@typescript-eslint/eslint-plugin": "8.76.0",
-    "@typescript-eslint/parser": "8.76.0",
+    "@typescript-eslint/eslint-plugin": "8.79.0",
+    "@typescript-eslint/parser": "8.79.0",
     "eslint": "10.17.0",
     "husky": "9.1.7",
     "prettier": "3.10.3",
-    "prettier-plugin-multiline-arrays": "4.1.11",
-    "tsc-alias": "1.9.12",
+    "prettier-plugin-multiline-arrays": "4.1.12",
+    "tsc-alias": "1.9.13",
     "typescript": "5.9.3",
-    "typescript-eslint": "8.76.0"
+    "typescript-eslint": "8.79.0"
   },
   "repository": {
     "type": "git",
