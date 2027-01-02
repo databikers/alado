@@ -159,9 +159,15 @@ export class AladoServer {
   }
 
   private trackConnections(): void {
+    const { connections } = this;
+    // one listener for every socket, which is its `this`: with a closure per connection, closed sockets
+    // stayed in memory long enough to make every garbage collection after them several times longer
+    const forget = function (this: Socket): void {
+      connections.delete(this);
+    };
     const track = (socket: Socket): void => {
-      this.connections.add(socket);
-      socket.once('close', () => this.connections.delete(socket));
+      connections.add(socket);
+      socket.on('close', forget);
     };
     this.server.on('connection', track);
     if (this.server instanceof HttpsServer) {
